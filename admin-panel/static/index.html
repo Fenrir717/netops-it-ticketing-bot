@@ -1,0 +1,2612 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Network IT Support — Operations Console</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Ccircle cx='10' cy='11' r='2.4' fill='%23fff'/%3E%3Ccircle cx='22' cy='11' r='2.4' fill='%23fff'/%3E%3Ccircle cx='16' cy='21.5' r='2.4' fill='%23fff'/%3E%3Cpath d='M12.2 11h7.6M11.3 13l3.5 6.4M20.7 13l-3.5 6.4' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E" />
+<style>
+  :root {
+    --bg: #f8fafc;
+    --sidebar: #ffffff;
+    --surface: #ffffff;
+    --surface-subtle: #f1f5f9;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --text-2: #334155;
+    --muted: #64748b;
+    --primary: #0f172a;
+    --primary-fg: #ffffff;
+    --accent: #2563eb;
+    --accent-soft: #eff6ff;
+    --indigo: #4f46e5;
+    --teal: #0d9488;
+    --green: #15803d;
+    --green-bg: #f0fdf4;
+    --amber: #b45309;
+    --amber-bg: #fffbeb;
+    --red: #b91c1c;
+    --red-bg: #fef2f2;
+    --blue: #1d4ed8;
+    --blue-bg: #eff6ff;
+    --radius: 10px;
+  }
+  [data-theme="dark"] {
+    --bg: #09090b;
+    --sidebar: #0e0e11;
+    --surface: #121216;
+    --surface-subtle: #1c1c22;
+    --border: #27272a;
+    --border-strong: #3f3f46;
+    --text: #fafafa;
+    --text-2: #d4d4d8;
+    --muted: #a1a1aa;
+    --primary: #fafafa;
+    --primary-fg: #09090b;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.14);
+    --indigo: #818cf8;
+    --teal: #2dd4bf;
+    --green: #4ade80;
+    --green-bg: rgba(34, 197, 94, 0.12);
+    --amber: #fbbf24;
+    --amber-bg: rgba(245, 158, 11, 0.12);
+    --red: #f87171;
+    --red-bg: rgba(239, 68, 68, 0.12);
+    --blue: #60a5fa;
+    --blue-bg: rgba(59, 130, 246, 0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13.5px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Layout Shell */
+  .app { display: flex; min-height: 100vh; }
+
+  /* Sidebar */
+  .sidebar {
+    width: 248px;
+    flex-shrink: 0;
+    background: var(--sidebar);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }
+  .sb-head {
+    height: 58px;
+    padding: 0 18px;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .sb-mark {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: var(--primary); color: var(--primary-fg);
+    display: grid; place-items: center;
+    font-size: 12px; font-weight: 800; letter-spacing: 0.03em; flex-shrink: 0;
+  }
+  .sb-title { font-size: 13.5px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+  .sb-sub { font-size: 11px; color: var(--muted); }
+
+  .sb-nav { padding: 12px 10px; flex: 1; overflow-y: auto; }
+  .sb-group-label {
+    font-size: 10.5px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--muted);
+    padding: 10px 10px 5px;
+  }
+  .nav-item {
+    width: 100%; border: none; background: transparent; color: var(--text-2);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 10px; border-radius: 7px; font-size: 13px; font-weight: 500;
+    cursor: pointer; text-decoration: none; margin-bottom: 2px; transition: background 0.12s, color 0.12s;
+  }
+  .nav-item:hover { background: var(--surface-subtle); color: var(--text); }
+  .nav-item.active { background: var(--surface-subtle); color: var(--text); font-weight: 600; }
+  .nav-left { display: flex; align-items: center; gap: 9px; }
+  .nav-item svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: 0.78; flex-shrink: 0; }
+  .nav-item.active svg { opacity: 1; }
+  .nav-pill {
+    font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px;
+    background: var(--surface-subtle); color: var(--muted); border: 1px solid var(--border);
+    font-variant-numeric: tabular-nums;
+  }
+  .nav-pill.alert { background: var(--red-bg); color: var(--red); border-color: transparent; }
+  .nav-pill.live { background: var(--green-bg); color: var(--green); border-color: transparent; }
+
+  .sb-foot {
+    padding: 12px 14px;
+    border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .conn-state { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--muted); }
+  .dot-live { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
+
+  /* Main Area */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .header {
+    height: 58px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 26px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    position: sticky; top: 0; z-index: 10;
+  }
+  .header-left { display: flex; align-items: center; gap: 10px; }
+  .menu-toggle { display: none; }
+  .header h2 { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+  .header-actions { display: flex; align-items: center; gap: 8px; }
+
+  .content { padding: 22px 26px 48px; max-width: 1400px; width: 100%; }
+
+  /* Buttons & Controls */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    border-radius: 7px; font-size: 12.5px; font-weight: 500; padding: 7px 12px;
+    cursor: pointer; text-decoration: none; border: 1px solid transparent;
+    transition: background 0.12s, border-color 0.12s, opacity 0.12s; white-space: nowrap;
+  }
+  .btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .btn-primary { background: var(--primary); color: var(--primary-fg); }
+  .btn-primary:hover { opacity: 0.9; }
+  .btn-secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
+  .btn-secondary:hover { background: var(--surface-subtle); }
+  .btn-ok { background: var(--green-bg); color: var(--green); border-color: transparent; }
+  .btn-danger { background: var(--red-bg); color: var(--red); border-color: transparent; }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+  .seg-group {
+    display: inline-flex; background: var(--surface-subtle);
+    border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px;
+  }
+  .seg-btn {
+    border: none; background: transparent; color: var(--muted);
+    font-size: 12px; font-weight: 500; padding: 4px 10px; border-radius: 6px; cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+  }
+  .seg-btn.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+
+  input[type="text"], input[type="number"], input[type="date"], input:not([type]), select {
+    background: var(--surface); color: var(--text);
+    border: 1px solid var(--border); border-radius: 7px;
+    padding: 7px 11px; font-size: 13px; outline: none; transition: border-color 0.12s;
+  }
+  input[type="date"] { padding: 5px 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  input:focus, select:focus { border-color: var(--accent); }
+  .date-range-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 2px 6px;
+  }
+  .date-range-pill input[type="date"] { border: none; background: transparent; padding: 3px 4px; font-size: 12px; }
+  .date-range-pill span { font-size: 11px; color: var(--muted); }
+
+  /* Enterprise SIEM Audit Badges & Inspector */
+  .sev {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 5px;
+    letter-spacing: 0.04em; text-transform: uppercase;
+  }
+  .sev-ALERT { background: var(--red-bg); color: var(--red); border: 1px solid rgba(185,28,28,0.22); }
+  .sev-WARN { background: var(--amber-bg); color: var(--amber); border: 1px solid rgba(180,83,9,0.22); }
+  .sev-INFO { background: var(--blue-bg); color: var(--blue); border: 1px solid rgba(29,78,216,0.18); }
+  .kv-wrap { display: flex; flex-wrap: wrap; gap: 4px; max-width: 340px; }
+  .kv-chip {
+    font-size: 11px; padding: 1px 6px; border-radius: 4px;
+    background: var(--surface-subtle); border: 1px solid var(--border);
+    color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    max-width: 190px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .kv-chip b { color: var(--muted); font-weight: 500; }
+  .json-pre {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px; line-height: 1.55; color: var(--text);
+    max-height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  }
+
+  /* Panes */
+  .pane { display: none; }
+  .pane.active { display: block; }
+
+  /* Unified Metric Strip (Linear / Stripe style — 1px hairline grid, no pill clutter) */
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden; margin-bottom: 18px;
+    gap: 1px; background-color: var(--border);
+  }
+  .kpi-card {
+    background: var(--surface); padding: 16px 20px;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .kpi-label { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .kpi-meta { font-size: 11.5px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .kpi-meta.good { color: var(--green); }
+  .kpi-meta.warn { color: var(--amber); }
+  .kpi-meta.bad { color: var(--red); }
+  .kpi-val { font-size: 24px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.15; color: var(--text); }
+  .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 5px; }
+
+  .dash-toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 10px; margin-bottom: 14px;
+  }
+  .dash-period-label { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+  .dash-period-label b { color: var(--text); font-weight: 600; }
+
+  /* Dashboard Grid & Cards */
+  .dash-row { display: grid; gap: 16px; margin-bottom: 16px; }
+  .dash-row.r-main { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+  .dash-row.r-mid { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden; margin-bottom: 16px;
+  }
+  .dash-row .card { margin-bottom: 0; }
+  .card-head {
+    padding: 13px 18px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .card-head h3 { font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; }
+  .card-body { padding: 16px 18px; }
+
+  .legend-inline { display: flex; align-items: center; gap: 14px; font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
+  .leg-item { display: inline-flex; align-items: center; gap: 5px; }
+  .leg-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+  /* Charts */
+  .chart-box { position: relative; width: 100%; }
+  .chart-svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .chart-tooltip {
+    position: fixed; pointer-events: none; z-index: 80;
+    background: var(--primary); color: var(--primary-fg);
+    padding: 8px 11px; border-radius: 8px; font-size: 12px; line-height: 1.45;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.22); display: none; max-width: 260px;
+  }
+
+  /* Donut Layout */
+  .donut-wrap { display: flex; align-items: center; gap: 18px; }
+  .donut-svg-box { width: 164px; height: 164px; flex-shrink: 0; position: relative; }
+  .donut-center {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; pointer-events: none;
+  }
+  .donut-center b { font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .donut-center span { font-size: 11px; color: var(--muted); }
+  .donut-legend { flex: 1; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+  .dleg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+  .dleg-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .dleg-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+  .dleg-right { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+  /* Duration Bars per Ticket */
+  .dur-list { display: flex; flex-direction: column; gap: 10px; }
+  .dur-row {
+    padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+    cursor: pointer; transition: background 0.12s, border-color 0.12s;
+  }
+  .dur-row:hover { background: var(--surface-subtle); border-color: var(--border-strong); }
+  .dur-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 12px; }
+  .dur-title { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .dur-metrics { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dur-track {
+    height: 8px; border-radius: 999px; background: var(--surface-subtle);
+    overflow: hidden; display: flex; gap: 1px;
+  }
+  .dur-seg-q { background: #f59e0b; height: 100%; border-radius: 999px 0 0 999px; }
+  .dur-seg-h { background: var(--accent); height: 100%; border-radius: 0 999px 999px 0; }
+  .dur-seg-only { border-radius: 999px !important; }
+
+  /* Media & Chat Ratio Strip (flat hairline, no card-in-card) */
+  .ratio-bar { height: 7px; border-radius: 999px; background: var(--surface-subtle); overflow: hidden; display: flex; margin: 7px 0 14px; }
+  .mini-stat-grid {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 12px; gap: 12px;
+  }
+  .mini-stat .k { font-size: 11.5px; color: var(--muted); }
+  .mini-stat .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 1px; letter-spacing: -0.02em; }
+
+  /* Toolbar & Tables */
+  .toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 10px; margin-bottom: 14px;
+  }
+  .toolbar-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.04em; color: var(--muted); padding: 10px 14px;
+    border-bottom: 1px solid var(--border); background: var(--surface-subtle);
+  }
+  td { padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: top; font-size: 13px; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--surface-subtle); }
+
+  /* Status Badge */
+  .st {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  }
+  .st::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .st-OPEN { background: var(--red-bg); color: var(--red); }
+  .st-ESCALATED { background: var(--red-bg); color: var(--red); }
+  .st-ASSIGNED { background: var(--amber-bg); color: var(--amber); }
+  .st-PENDING_USER { background: var(--blue-bg); color: var(--blue); }
+  .st-RESOLVED { background: var(--blue-bg); color: var(--blue); }
+  .st-CLOSED { background: var(--green-bg); color: var(--green); }
+
+  /* Knowledge Base Grid */
+  .kb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .kb-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 16px 18px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .kb-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .kb-issue { font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.35; }
+  .kb-row { font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
+  .kb-row b { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; display: block; margin-bottom: 1px; }
+  .kb-foot { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--border); margin-top: auto; }
+
+  .stars { color: #d97706; letter-spacing: 1px; font-size: 12.5px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+
+  /* Split-Pane Relay Chat Explorer */
+  .chat-explorer {
+    display: grid; grid-template-columns: 340px minmax(0, 1fr);
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden;
+    height: calc(100vh - 122px); min-height: 540px;
+  }
+  .ce-left {
+    border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0;
+    background: var(--surface);
+  }
+  .ce-search { padding: 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+  .ce-search input { width: 100%; }
+  .ce-list { flex: 1; overflow-y: auto; }
+  .ce-item {
+    padding: 12px 14px; border-bottom: 1px solid var(--border); cursor: pointer;
+    transition: background 0.12s; display: flex; flex-direction: column; gap: 5px;
+  }
+  .ce-item:hover { background: var(--surface-subtle); }
+  .ce-item.active { background: var(--accent-soft); border-left: 3px solid var(--accent); padding-left: 11px; }
+  .ce-item-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .ce-preview { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ce-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    font-size: 10.5px; padding: 1px 6px; border-radius: 5px;
+    background: var(--surface-subtle); color: var(--muted); border: 1px solid var(--border);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ce-right { display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+  .ce-head {
+    padding: 13px 18px; background: var(--surface); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .ce-telemetry {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px; padding: 12px 18px; background: var(--surface); border-bottom: 1px solid var(--border);
+  }
+  .ce-tel-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 11px; }
+  .ce-tel-box .k { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .ce-tel-box .v { font-size: 14.5px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .ce-messages { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+
+  /* Chat Bubbles (Shared between Modal & Explorer) */
+  .chat-feed {
+    display: flex; flex-direction: column; gap: 10px;
+    max-height: 430px; overflow-y: auto; padding: 14px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .chat-row { display: flex; flex-direction: column; max-width: 78%; }
+  .chat-row.cust { align-self: flex-start; align-items: flex-start; }
+  .chat-row.pic { align-self: flex-end; align-items: flex-end; }
+  .chat-row.sys { align-self: center; align-items: center; max-width: 92%; }
+  .chat-meta { font-size: 11px; color: var(--muted); margin-bottom: 3px; padding: 0 4px; display: flex; align-items: center; gap: 6px; }
+  .turn-delta {
+    font-size: 10px; font-weight: 600; padding: 0 5px; border-radius: 4px;
+    background: var(--blue-bg); color: var(--blue); font-variant-numeric: tabular-nums;
+  }
+  .chat-bubble {
+    padding: 9px 13px; border-radius: 11px; font-size: 13px; line-height: 1.48;
+    white-space: pre-wrap; word-break: break-word; border: 1px solid var(--border);
+  }
+  .chat-row.cust .chat-bubble { background: var(--surface); color: var(--text); border-bottom-left-radius: 3px; }
+  .chat-row.pic .chat-bubble { background: var(--accent-soft); color: var(--text); border-color: rgba(37, 99, 235, 0.25); border-bottom-right-radius: 3px; }
+  .chat-sys-pill {
+    font-size: 11.5px; color: var(--muted); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 999px; padding: 3px 12px; text-align: center;
+  }
+  .chat-img { max-width: 260px; max-height: 220px; border-radius: 6px; border: 1px solid var(--border); margin-top: 6px; display: block; cursor: pointer; }
+  .chat-doc {
+    display: inline-flex; align-items: center; gap: 6px; margin-top: 6px;
+    padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border-strong);
+    background: var(--surface); color: var(--text); text-decoration: none; font-size: 12px; font-weight: 500;
+  }
+  .chat-doc:hover { background: var(--surface-subtle); }
+
+  /* Modals */
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(9, 9, 11, 0.45);
+    backdrop-filter: blur(3px); display: none; place-items: center;
+    z-index: 50; padding: 20px; overflow-y: auto;
+  }
+  .modal-bg.open { display: grid; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; width: 100%; max-width: 440px; padding: 22px;
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.18);
+  }
+  .modal-lg { max-width: 880px; }
+  .modal h3 { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+  .modal .sub { font-size: 12px; color: var(--muted); margin-bottom: 16px; display: block; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 4px; }
+  .field input, .field select { width: 100%; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+  .modal-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 14px; padding-bottom: 10px; align-items: center; justify-content: space-between; }
+  .mtab-group { display: flex; gap: 6px; }
+  .mtab {
+    border: 1px solid var(--border); background: transparent; color: var(--text-2);
+    padding: 6px 12px; border-radius: 7px; font-size: 12.5px; font-weight: 500; cursor: pointer;
+  }
+  .mtab.active { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); font-weight: 600; }
+
+  /* Unified 4-Cell Summary Strip */
+  .tk-kpi-strip {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    background-color: var(--border); gap: 1px;
+    border: 1px solid var(--border); border-radius: var(--radius);
+    overflow: hidden; margin-bottom: 16px;
+  }
+  .cat-pill {
+    display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 600;
+    padding: 1px 7px; border-radius: 5px; background: var(--surface-subtle);
+    color: var(--text-2); border: 1px solid var(--border);
+  }
+  .sla-pill {
+    display: inline-flex; align-items: center; font-size: 10px; font-weight: 700;
+    padding: 1px 6px; border-radius: 4px; letter-spacing: 0.03em; text-transform: uppercase;
+  }
+  .sla-ok { background: var(--green-bg); color: var(--green); }
+  .sla-breach { background: var(--red-bg); color: var(--red); }
+  .sla-wait { background: var(--amber-bg); color: var(--amber); }
+  .pic-cell { display: flex; align-items: center; gap: 8px; }
+  .avatar-sm {
+    width: 26px; height: 26px; border-radius: 999px; flex-shrink: 0;
+    background: var(--accent-soft); color: var(--accent);
+    display: grid; place-items: center; font-size: 10.5px; font-weight: 700;
+    border: 1px solid rgba(37, 99, 235, 0.22);
+  }
+  .check-pill {
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    padding: 6px 10px; border-radius: 7px; border: 1px solid var(--border);
+    background: var(--surface); font-size: 12.5px; color: var(--text-2); user-select: none;
+  }
+  .check-pill input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .mini-dur-bar { height: 5px; width: 92px; border-radius: 999px; background: var(--surface-subtle); overflow: hidden; display: flex; margin-top: 4px; }
+
+  /* Enterprise Post-Incident Report (PIR / RCA) */
+  .pir-doc { display: flex; flex-direction: column; gap: 14px; }
+  .pir-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    padding: 14px 16px; border-radius: 10px;
+    background: var(--bg); border: 1px solid var(--border);
+  }
+  .pir-brand { display: flex; align-items: center; gap: 11px; }
+  .pir-mark {
+    width: 34px; height: 34px; border-radius: 8px; background: var(--primary); color: var(--primary-fg);
+    display: grid; place-items: center; font-size: 12.5px; font-weight: 800; flex-shrink: 0;
+  }
+  .pir-doc-title { font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  .pir-doc-sub { font-size: 11.5px; color: var(--muted); }
+  .pir-id-block { text-align: right; }
+  .pir-id { font-size: 15px; font-weight: 800; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+  .pir-meta-grid {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1px; background: var(--border);
+    border: 1px solid var(--border); border-radius: 9px; overflow: hidden;
+  }
+  .pir-meta-card {
+    background: var(--surface); padding: 11px 13px;
+  }
+  .pir-meta-card .k { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 3px; }
+  .pir-meta-card .v { font-size: 12.5px; font-weight: 600; color: var(--text); }
+  .pir-meta-card .s { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+  /* SLA Stepper */
+  .sla-stepper {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 12px 16px; border-radius: 9px; background: var(--bg); border: 1px solid var(--border);
+  }
+  .step-node { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .step-dot {
+    width: 24px; height: 24px; border-radius: 999px; flex-shrink: 0;
+    display: grid; place-items: center; font-size: 11px; font-weight: 700;
+    background: var(--surface-subtle); color: var(--muted); border: 1px solid var(--border-strong);
+  }
+  .step-node.done .step-dot { background: var(--green-bg); color: var(--green); border-color: rgba(21,128,61,0.3); }
+  .step-node.active .step-dot { background: var(--amber-bg); color: var(--amber); border-color: rgba(180,83,9,0.35); }
+  .step-lbl { font-size: 11px; font-weight: 600; color: var(--text); line-height: 1.2; }
+  .step-time { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .step-line {
+    flex: 1; display: flex; align-items: center; justify-content: center; position: relative; min-width: 48px;
+  }
+  .step-line::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 50%;
+    height: 1.5px; background: var(--border-strong); z-index: 0;
+  }
+  .step-dur {
+    position: relative; z-index: 1; font-size: 10.5px; font-weight: 600;
+    padding: 1px 7px; border-radius: 999px; background: var(--surface);
+    border: 1px solid var(--border); color: var(--text-2); font-variant-numeric: tabular-nums;
+  }
+
+  /* 4 Structured RCA Grid (Monochrome hairline, clean formal document — no rainbow borders) */
+  .rca-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px; background: var(--border);
+    border: 1px solid var(--border); border-radius: 9px; overflow: hidden;
+  }
+  .rca-card {
+    background: var(--surface); padding: 14px 16px;
+  }
+  .rca-card-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 7px;
+  }
+  .rca-card-head .idx { color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .rca-card-body { font-size: 13px; color: var(--text); white-space: pre-wrap; line-height: 1.55; }
+
+  /* Evidence Card & Preview Frame */
+  .ev-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 9px; overflow: hidden;
+  }
+  .ev-head {
+    padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--bg);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .ev-title { font-size: 11.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-2); }
+  .ev-body { padding: 14px; }
+  .ev-stage {
+    position: relative; border-radius: 8px; overflow: hidden;
+    background: var(--bg); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    min-height: 140px; cursor: zoom-in;
+  }
+  .ev-stage img {
+    max-width: 100%; max-height: 360px; display: block; object-fit: contain;
+    transition: transform 0.18s ease;
+  }
+  .ev-stage:hover img { transform: scale(1.015); }
+  .ev-zoom-hint {
+    position: absolute; bottom: 10px; right: 10px;
+    background: rgba(15, 23, 42, 0.78); color: #ffffff;
+    font-size: 11.5px; font-weight: 500; padding: 4px 10px; border-radius: 6px;
+    backdrop-filter: blur(4px); pointer-events: none;
+  }
+  .ev-caption {
+    margin-top: 10px; padding: 8px 11px; border-radius: 7px;
+    background: var(--bg); border: 1px solid var(--border);
+    font-size: 12px; color: var(--text-2);
+  }
+  .pir-print-foot {
+    display: none; margin-top: 10px; padding-top: 10px;
+    border-top: 1px solid var(--border); font-size: 11px; color: var(--muted);
+    justify-content: space-between;
+  }
+
+  /* Enterprise Fullscreen Image Lightbox */
+  .lb-overlay {
+    position: fixed; inset: 0; z-index: 120;
+    background: rgba(9, 9, 11, 0.92); backdrop-filter: blur(6px);
+    display: none; flex-direction: column;
+  }
+  .lb-overlay.open { display: flex; }
+  .lb-bar {
+    height: 54px; padding: 0 18px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.12); color: #f8fafc;
+  }
+  .lb-info { min-width: 0; }
+  .lb-title { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lb-sub { font-size: 11.5px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lb-controls { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .lb-btn {
+    border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08);
+    color: #f8fafc; border-radius: 7px; padding: 5px 10px; font-size: 12px; font-weight: 500;
+    cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
+    transition: background 0.12s;
+  }
+  .lb-btn:hover { background: rgba(255,255,255,0.18); }
+  .lb-zoom-val { font-size: 12px; font-variant-numeric: tabular-nums; min-width: 44px; text-align: center; color: #e2e8f0; }
+  .lb-viewport {
+    flex: 1; overflow: hidden; display: flex; align-items: center; justify-content: center;
+    position: relative; user-select: none; cursor: grab;
+  }
+  .lb-viewport.dragging { cursor: grabbing; }
+  .lb-viewport img {
+    max-width: 90vw; max-height: 82vh; object-fit: contain;
+    border-radius: 6px; box-shadow: 0 24px 60px rgba(0,0,0,0.55);
+    transition: transform 0.12s ease-out; transform-origin: center center;
+  }
+  .lb-viewport.dragging img { transition: none; }
+  .lb-foot {
+    padding: 8px 18px; text-align: center; font-size: 11.5px; color: #94a3b8;
+    border-top: 1px solid rgba(255,255,255,0.08);
+  }
+
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; padding: 10px 15px;
+    border-radius: 8px; background: var(--primary); color: var(--primary-fg);
+    font-size: 12.5px; font-weight: 500; box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+    display: none; z-index: 99;
+  }
+
+  @media (max-width: 1200px) {
+    .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .dash-row.r-main, .dash-row.r-mid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 920px) {
+    .kpi-grid, .tk-kpi-strip, .pir-meta-grid, .rca-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kb-grid { grid-template-columns: 1fr; }
+    .sla-stepper { flex-direction: column; align-items: flex-start; }
+    .step-line { width: 100%; margin: 4px 0; }
+    .sidebar { position: fixed; left: -260px; z-index: 40; transition: left 0.2s; }
+    .sidebar.open { left: 0; }
+    .menu-toggle { display: inline-flex; }
+    .header, .content { padding-left: 16px; padding-right: 16px; }
+    .chat-explorer { grid-template-columns: 1fr; height: auto; }
+    .ce-left { max-height: 300px; border-right: none; border-bottom: 1px solid var(--border); }
+    .ce-telemetry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media print {
+    body * { visibility: hidden; }
+    #reportModalContent, #reportModalContent * { visibility: visible; }
+    #reportModalContent { position: fixed; inset: 0; border: none; box-shadow: none; max-width: 100%; padding: 12px; }
+    .pir-print-foot { display: flex !important; }
+    .ev-zoom-hint, .no-print { display: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-head">
+      <div class="sb-mark">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="6.5" cy="7.5" r="2.2" fill="currentColor" stroke="none"/>
+          <circle cx="17.5" cy="7.5" r="2.2" fill="currentColor" stroke="none"/>
+          <circle cx="12" cy="17" r="2.2" fill="currentColor" stroke="none"/>
+          <path d="M8.7 7.5h6.6M7.6 9.4l3.3 5.7M16.4 9.4l-3.3 5.7"/>
+        </svg>
+      </div>
+      <div>
+        <div class="sb-title">Network IT Support</div>
+        <div class="sb-sub">Operations Console</div>
+      </div>
+    </div>
+
+    <nav class="sb-nav">
+      <div class="sb-group-label">Analytics</div>
+      <button class="nav-item active" data-tab="dashboard" onclick="switchTab('dashboard')">
+        <span class="nav-left">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+          Dashboard
+        </span>
+      </button>
+
+      <div class="sb-group-label">Operasional</div>
+      <button class="nav-item" data-tab="tickets" onclick="switchTab('tickets')">
+        <span class="nav-left">
+          <svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V7z"/></svg>
+          Tiket &amp; Laporan
+        </span>
+        <span class="nav-pill" id="openPill">0</span>
+      </button>
+      <button class="nav-item" data-tab="chats" onclick="switchTab('chats')">
+        <span class="nav-left">
+          <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          Riwayat Relay Chat
+        </span>
+        <span class="nav-pill live" id="liveChatPill" style="display:none">0</span>
+      </button>
+      <button class="nav-item" data-tab="kb" onclick="switchTab('kb')">
+        <span class="nav-left">
+          <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          Knowledge Base
+        </span>
+      </button>
+
+      <div class="sb-group-label">Manajemen</div>
+      <button class="nav-item" data-tab="engineers" onclick="switchTab('engineers')">
+        <span class="nav-left">
+          <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Tim PIC
+        </span>
+        <span class="nav-pill alert" id="reqBadge" style="display:none">0</span>
+      </button>
+      <button class="nav-item" data-tab="audit" onclick="switchTab('audit')">
+        <span class="nav-left">
+          <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Audit Log
+        </span>
+      </button>
+
+      <div class="sb-group-label">Export Laporan</div>
+      <a class="nav-item" href="/api/tickets/export.xlsx">
+        <span class="nav-left">
+          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Excel (.xlsx)
+        </span>
+      </a>
+      <a class="nav-item" href="/api/tickets/export.csv">
+        <span class="nav-left">
+          <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          CSV (.csv)
+        </span>
+      </a>
+    </nav>
+
+    <div class="sb-foot">
+      <span class="conn-state"><span class="dot-live"></span>Bot Online</span>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-secondary btn-sm" onclick="toggleTheme()" title="Ganti Tema">Tema</button>
+        <a class="btn btn-secondary btn-sm" href="/logout">Keluar</a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="main">
+    <header class="header">
+      <div class="header-left">
+        <button class="btn btn-secondary btn-sm menu-toggle" onclick="document.getElementById('sidebar').classList.toggle('open')">Menu</button>
+        <h2 id="pageTitle">Dashboard Operasional</h2>
+      </div>
+      <div class="header-actions">
+        <button class="btn btn-primary btn-sm" id="btnAddPic" style="display:none" onclick="openModal()">+ Tambah PIC</button>
+        <a class="btn btn-secondary btn-sm" id="btnQuickXlsx" href="/api/tickets/export.xlsx">
+          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Export Excel
+        </a>
+        <button class="btn btn-secondary btn-sm" onclick="refreshAll()">Refresh</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- PANE 0: DASHBOARD -->
+      <section class="pane active" id="pane-dashboard">
+        <div class="dash-toolbar">
+          <div class="dash-period-label">Periode: <b id="dashPeriodText">14 hari terakhir (WIB)</b></div>
+          <div id="dashRangeWrap" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <div class="seg-group" id="dashRangeBar">
+              <button class="seg-btn" data-days="1" onclick="setAnalyticsDays(1)">Hari Ini</button>
+              <button class="seg-btn" data-days="7" onclick="setAnalyticsDays(7)">7H</button>
+              <button class="seg-btn active" data-days="14" onclick="setAnalyticsDays(14)">14H</button>
+              <button class="seg-btn" data-days="30" onclick="setAnalyticsDays(30)">30H</button>
+              <button class="seg-btn" data-days="0" onclick="setAnalyticsDays(0)">Semua</button>
+            </div>
+            <div class="date-range-pill" title="Pilih rentang tanggal kustom (WIB)">
+              <input type="date" id="dashFrom" onchange="onDashCustomDate()" />
+              <span>s/d</span>
+              <input type="date" id="dashTo" onchange="onDashCustomDate()" />
+            </div>
+          </div>
+        </div>
+        <section class="kpi-grid" id="dashKpiGrid"></section>
+
+        <!-- Row 1: Trend + Category Donut -->
+        <div class="dash-row r-main">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>Tren Tiket &amp; Volume Pesan Relay Harian</h3>
+                <span class="muted" id="trendSub">14 hari terakhir (WIB)</span>
+              </div>
+              <div class="legend-inline">
+                <span class="leg-item"><span class="leg-dot" style="background:var(--accent)"></span>Tiket Masuk</span>
+                <span class="leg-item"><span class="leg-dot" style="background:#10b981"></span>Pesan Relay Chat</span>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="chart-box" id="trendChartBox"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>Distribusi Kategori Gangguan</h3>
+                <span class="muted">Proporsi tiket &amp; rata-rata MTTR</span>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="donut-wrap" id="categoryDonutBox"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2: Per-Ticket Duration & Chat Latency + Chat Telemetry & PIC Leaderboard -->
+        <div class="dash-row r-mid">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>Durasi Antrean vs Sesi Chat per Tiket</h3>
+                <span class="muted">Klik baris tiket untuk membuka transcript &amp; RCA</span>
+              </div>
+              <div class="legend-inline">
+                <span class="leg-item"><span class="leg-dot" style="background:#f59e0b"></span>Antrean (MTTA)</span>
+                <span class="leg-item"><span class="leg-dot" style="background:var(--accent)"></span>Penanganan &amp; Chat</span>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="dur-list" id="durationChartBox"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>Aktivitas Chat &amp; Kinerja PIC</h3>
+                <span class="muted">Kecepatan balas pesan &amp; distribusi beban kerja</span>
+              </div>
+            </div>
+            <div class="card-body" style="padding-bottom:0">
+              <div id="chatRatioBox"></div>
+              <div class="table-wrap" style="margin:0 -18px;border-top:1px solid var(--border)">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>PIC</th>
+                      <th>Selesai</th>
+                      <th>Avg MTTA</th>
+                      <th>Chat / Balas</th>
+                    </tr>
+                  </thead>
+                  <tbody id="picPerfBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: Live Queue -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>Antrean &amp; Sesi Live Chat Berjalan</h3>
+              <span class="muted" id="liveQueueSub">Monitoring real-time tiket OPEN, ESCALATED, dan ASSIGNED</span>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="switchTab('chats')">Lihat Semua Chat</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tiket</th>
+                  <th>Pelapor &amp; Keluhan</th>
+                  <th>PIC</th>
+                  <th>Status</th>
+                  <th>Pesan Chat</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="liveQueueBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <!-- Row 3b: Repeat Incidents Alert (7 Hari Terakhir) -->
+        <div class="card" id="repeatCard" style="display:none">
+          <div class="card-head">
+            <div>
+              <h3>Deteksi Gangguan Berulang (7 Hari Terakhir)</h3>
+              <span class="muted">Pelapor dengan ≥ 3 tiket dalam 7 hari — indikasi perlunya pengecekan perangkat permanen</span>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Pelapor</th>
+                  <th>Frekuensi (7 Hari)</th>
+                  <th>Kategori Terakhir</th>
+                  <th>Tiket Terakhir</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="repeatBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <section class="pane" id="pane-tickets">
+        <div class="tk-kpi-strip" id="ticketSummaryStrip"></div>
+
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <input id="fSearch" type="text" placeholder="Cari tiket, pelapor, keluhan, atau isi RCA..." style="min-width:270px" oninput="loadTickets()" />
+            <select id="fStatus" onchange="loadTickets()">
+              <option value="">Semua Status</option>
+              <option value="OPEN">OPEN</option>
+              <option value="ESCALATED">ESCALATED</option>
+              <option value="ASSIGNED">ASSIGNED</option>
+              <option value="PENDING_USER">PENDING_USER</option>
+              <option value="CLOSED">CLOSED</option>
+            </select>
+            <select id="fCategory" onchange="loadTickets()">
+              <option value="">Semua Kategori</option>
+              <option value="WiFi">WiFi</option>
+              <option value="VPN">VPN</option>
+              <option value="LAN / Switch">LAN / Switch</option>
+              <option value="Internet">Internet</option>
+              <option value="Network Support">Network Support</option>
+            </select>
+            <label class="check-pill">
+              <input type="checkbox" id="fEvidence" onchange="loadTickets()" />
+              Ada Evidence Foto
+            </label>
+            <div class="date-range-pill" title="Filter tanggal tiket (WIB)">
+              <input type="date" id="fDateFrom" onchange="loadTickets()" />
+              <span>s/d</span>
+              <input type="date" id="fDateTo" onchange="loadTickets()" />
+            </div>
+            <button class="btn btn-secondary btn-sm" id="btnResetTicketFilter" style="display:none" onclick="resetTicketFilters()">Reset</button>
+          </div>
+          <div class="toolbar-left">
+            <a class="btn btn-secondary btn-sm" id="btnTicketCsv" href="/api/tickets/export.csv">Export CSV</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tiket &amp; SLA</th>
+                  <th>Pelapor &amp; Keluhan</th>
+                  <th>PIC</th>
+                  <th>Status</th>
+                  <th>Durasi (MTTA / MTTR)</th>
+                  <th>Rating &amp; Bukti</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="ticketsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANE 2: RIWAYAT RELAY CHAT (ENTERPRISE SPLIT-PANE EXPLORER) -->
+      <section class="pane" id="pane-chats">
+        <div class="chat-explorer">
+          <div class="ce-left">
+            <div class="ce-search">
+              <input id="chatSearch" type="text" placeholder="Cari tiket, pelapor, atau isi pesan..." oninput="loadRelaySessions()" />
+              <div class="seg-group" style="width:100%">
+                <button class="seg-btn active" style="flex:1" data-cfilter="" onclick="setChatFilter('')">Semua</button>
+                <button class="seg-btn" style="flex:1" data-cfilter="LIVE" onclick="setChatFilter('LIVE')">Live</button>
+                <button class="seg-btn" style="flex:1" data-cfilter="CLOSED" onclick="setChatFilter('CLOSED')">Arsip</button>
+              </div>
+              <div class="date-range-pill" style="width:100%;justify-content:space-between" title="Filter tanggal sesi chat (WIB)">
+                <input type="date" id="chatDateFrom" style="flex:1;min-width:0" onchange="loadRelaySessions()" />
+                <span>s/d</span>
+                <input type="date" id="chatDateTo" style="flex:1;min-width:0" onchange="loadRelaySessions()" />
+              </div>
+            </div>
+            <div class="ce-list" id="relaySessionList"></div>
+          </div>
+
+          <div class="ce-right" id="relayDetailPane">
+            <div class="ce-head">
+              <div>
+                <h3 id="ceTitle" style="font-size:14px">Pilih sesi percakapan</h3>
+                <span class="muted" id="ceSub">Pilih tiket di sebelah kiri untuk melihat riwayat percakapan dan ringkasan durasi.</span>
+              </div>
+              <div style="display:flex;gap:8px" id="ceActions">
+                <button class="btn btn-secondary btn-sm" id="ceBtnRca" style="display:none" onclick="openReport(activeChatTicketId,'rca')">Lihat RCA</button>
+                <button class="btn btn-secondary btn-sm" id="ceBtnRefresh" style="display:none" onclick="selectRelaySession(activeChatTicketId, true)">Refresh</button>
+              </div>
+            </div>
+            <div class="ce-telemetry" id="ceTelemetry" style="display:none"></div>
+            <div class="ce-messages" id="ceMessages">
+              <div class="muted" style="text-align:center;margin:auto">Belum ada sesi dipilih.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANE 2B: KNOWLEDGE BASE SOLUSI RCA -->
+      <section class="pane" id="pane-kb">
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <input id="kbSearch" type="text" placeholder="Cari solusi RCA (contoh: wifi, vpn, switch, dns)..." style="min-width:300px" oninput="loadKb()" />
+            <select id="kbCategory" onchange="loadKb()">
+              <option value="">Semua Kategori</option>
+              <option value="WiFi">WiFi</option>
+              <option value="VPN">VPN</option>
+              <option value="LAN / Switch">LAN / Switch</option>
+              <option value="Internet">Internet</option>
+              <option value="Network Support">Network Support</option>
+            </select>
+          </div>
+          <span class="muted">Arsip solusi dari tiket selesai (PIC juga dapat mengetik <code>/cari</code> di Telegram)</span>
+        </div>
+        <div class="kb-grid" id="kbGrid"></div>
+      </section>
+
+      <!-- PANE 3: TIM PIC -->
+      <section class="pane" id="pane-engineers">
+        <div class="card" id="pendingCard" style="display:none">
+          <div class="card-head">
+            <h3>Pengajuan Pendaftaran PIC (/daftar)</h3>
+            <span class="muted">Menunggu persetujuan Lead</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Pemohon</th>
+                  <th>Telegram ID</th>
+                  <th>Area</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="requestsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Daftar PIC Aktif &amp; Nonaktif</h3>
+            <span class="muted">PIC baru dapat mendaftar lewat /daftar di Telegram</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Nama &amp; Telegram</th>
+                  <th>Telegram ID</th>
+                  <th>Role</th>
+                  <th>Tiket Ditangani</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="engineersBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANE 4: ENTERPRISE AUDIT LOG (ISO/IEC 27001 A.8.15 SIEM VIEW) -->
+      <section class="pane" id="pane-audit">
+        <div class="tk-kpi-strip" id="auditSummaryStrip"></div>
+
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <input id="fAuditSearch" type="text" placeholder="Cari tiket, Telegram ID, aksi, atau isi JSON..." style="min-width:250px" oninput="loadAuditLogs()" />
+            <select id="fAuditSeverity" onchange="loadAuditLogs()">
+              <option value="">Semua Level</option>
+              <option value="ALERT">ALERT (Security / SLA)</option>
+              <option value="WARN">WARN (Limit / Policy)</option>
+              <option value="INFO">INFO (Operasional)</option>
+            </select>
+            <select id="fAuditRole" onchange="loadAuditLogs()">
+              <option value="">Semua Role</option>
+              <option value="LEAD">LEAD</option>
+              <option value="PIC">PIC</option>
+              <option value="CUSTOMER">CUSTOMER</option>
+              <option value="ADMIN_PANEL">ADMIN_PANEL</option>
+              <option value="SYSTEM">SYSTEM</option>
+              <option value="UNKNOWN">UNKNOWN</option>
+            </select>
+            <select id="fAuditAction" onchange="loadAuditLogs()">
+              <option value="">Semua Aksi</option>
+              <option value="TICKET_CREATED">TICKET_CREATED</option>
+              <option value="TICKET_CLAIMED">TICKET_CLAIMED</option>
+              <option value="TICKET_FOLLOWUP">TICKET_FOLLOWUP</option>
+              <option value="TICKET_CLOSED_WITH_REPORT">TICKET_CLOSED_WITH_REPORT</option>
+              <option value="TICKET_CANCELLED_BY_CUSTOMER">TICKET_CANCELLED_BY_CUSTOMER</option>
+              <option value="TICKET_PENDING_USER">TICKET_PENDING_USER</option>
+              <option value="TICKET_RESUMED_FROM_PENDING">TICKET_RESUMED_FROM_PENDING</option>
+              <option value="REPEAT_INCIDENT_DETECTED">REPEAT_INCIDENT_DETECTED</option>
+              <option value="TICKET_RATED">TICKET_RATED</option>
+              <option value="TICKET_FEEDBACK_SUBMITTED">TICKET_FEEDBACK_SUBMITTED</option>
+              <option value="CLAIM_DENIED_UNAUTHORIZED">CLAIM_DENIED_UNAUTHORIZED</option>
+              <option value="CLAIM_DENIED_PIC_BUSY">CLAIM_DENIED_PIC_BUSY</option>
+              <option value="TICKET_CREATE_BLOCKED_LIMIT">TICKET_CREATE_BLOCKED_LIMIT</option>
+              <option value="SLA_BREACHED">SLA_BREACHED</option>
+              <option value="ENGINEER_APPROVED">ENGINEER_APPROVED</option>
+              <option value="ENGINEER_REJECTED">ENGINEER_REJECTED</option>
+              <option value="ENGINEER_ADDED">ENGINEER_ADDED</option>
+              <option value="ENGINEER_UPDATED">ENGINEER_UPDATED</option>
+              <option value="ENGINEER_DEACTIVATED">ENGINEER_DEACTIVATED</option>
+            </select>
+            <div class="date-range-pill" title="Filter tanggal log audit (WIB)">
+              <input type="date" id="auditDateFrom" onchange="loadAuditLogs()" />
+              <span>s/d</span>
+              <input type="date" id="auditDateTo" onchange="loadAuditLogs()" />
+            </div>
+            <button class="btn btn-secondary btn-sm" id="btnResetAuditFilter" style="display:none" onclick="resetAuditFilters()">Reset</button>
+          </div>
+          <div class="toolbar-left">
+            <a class="btn btn-secondary btn-sm" id="btnAuditCsv" href="/api/audit-logs/export.csv">Export Audit CSV</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>Log Audit Sistem</h3>
+              <span class="muted">Read-Only · ISO/IEC 27001:2022 A.8.15 — Klik baris untuk melihat detail metadata</span>
+            </div>
+            <span class="chip" id="auditCountChip">0 log</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Event &amp; Waktu (WIB)</th>
+                  <th>Severity</th>
+                  <th>Aktor</th>
+                  <th>Aksi &amp; Kategori</th>
+                  <th>Tiket</th>
+                  <th>Metadata</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="auditBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- MODAL TAMBAH PIC -->
+<div class="modal-bg" id="engModal" onclick="if(event.target===this) closeModal()">
+  <div class="modal">
+    <h3>Tambah PIC Baru</h3>
+    <span class="sub">PIC yang ditambahkan langsung dapat meng-claim tiket &amp; melakukan Relay Chat via Bot.</span>
+    <form onsubmit="addEngineer(event)">
+      <div class="field">
+        <label>Nama Lengkap</label>
+        <input id="engName" placeholder="Contoh: Budi Santoso" required />
+      </div>
+      <div class="field">
+        <label>Telegram User ID</label>
+        <input id="engTgId" type="number" placeholder="Cek via @userinfobot" required />
+      </div>
+      <div class="field">
+        <label>Username Telegram (tanpa @)</label>
+        <input id="engUser" placeholder="contoh_user" required />
+      </div>
+      <div class="field">
+        <label>Role</label>
+        <select id="engRole">
+          <option value="PIC">PIC</option>
+          <option value="LEAD">LEAD</option>
+        </select>
+      </div>
+      <input type="hidden" id="engSite" value="GENERAL" />
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" onclick="closeModal()">Batal</button>
+        <button type="submit" class="btn btn-primary">Simpan PIC</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL DETAIL TIKET (ENTERPRISE POST-INCIDENT REPORT & TRANSCRIPT) -->
+<div class="modal-bg" id="reportModal" onclick="if(event.target===this) closeReport()">
+  <div class="modal modal-lg" id="reportModalContent">
+    <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:12px">
+      <div class="mtab-group">
+        <button class="mtab active" id="mtab-rca" onclick="switchModalTab('rca')">Laporan Insiden (RCA)</button>
+        <button class="mtab" id="mtab-chat" onclick="switchModalTab('chat')">Riwayat Chat <span id="chatCountBadge"></span></button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="btn btn-secondary btn-sm" id="btnRefreshChat" style="display:none" onclick="loadTicketChat(activeModalTicketId)">Refresh Chat</button>
+        <button class="btn btn-primary btn-sm" id="btnPrintRca" onclick="window.print()">Cetak / PDF</button>
+        <button class="btn btn-secondary btn-sm" onclick="closeReport()">Tutup</button>
+      </div>
+    </div>
+    <div id="modalPaneRca">
+      <div class="pir-doc" id="pirDocBody"></div>
+    </div>
+    <div id="modalPaneChat" style="display:none">
+      <div class="chat-feed" id="chatFeed"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ENTERPRISE FULLSCREEN IMAGE LIGHTBOX -->
+<div class="lb-overlay" id="imgLightbox" onclick="if(event.target===this || event.target.id==='lbViewport') closeLightbox()">
+  <div class="lb-bar">
+    <div class="lb-info">
+      <div class="lb-title" id="lbTitle">Evidence Preview</div>
+      <div class="lb-sub" id="lbSub"></div>
+    </div>
+    <div class="lb-controls">
+      <button class="lb-btn" onclick="lbZoom(-0.25)" title="Zoom Out (-)">−</button>
+      <span class="lb-zoom-val" id="lbZoomVal">100%</span>
+      <button class="lb-btn" onclick="lbZoom(0.25)" title="Zoom In (+)">+</button>
+      <button class="lb-btn" onclick="lbReset()" title="Reset (0)">Reset</button>
+      <button class="lb-btn" onclick="lbRotate()" title="Putar 90° (R)">Putar</button>
+      <a class="lb-btn" id="lbDownload" href="#" download>Unduh</a>
+      <a class="lb-btn" id="lbOpenTab" href="#" target="_blank" rel="noopener">Buka</a>
+      <button class="lb-btn" onclick="closeLightbox()" title="Tutup (Esc)">Tutup</button>
+    </div>
+  </div>
+  <div class="lb-viewport" id="lbViewport">
+    <img id="lbImg" src="" alt="Preview" draggable="false" />
+  </div>
+  <div class="lb-foot">Scroll mouse untuk zoom · Tarik gambar saat diperbesar · Tekan R untuk putar · Esc untuk tutup</div>
+</div>
+
+<!-- MODAL ENTERPRISE AUDIT EVENT INSPECTOR -->
+<div class="modal-bg" id="auditModal" onclick="if(event.target===this) closeAuditModal()">
+  <div class="modal modal-lg" style="max-width:680px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px">
+      <div>
+        <h3 id="amTitle">Detail Log Audit</h3>
+        <span class="muted" id="amSub"></span>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-secondary btn-sm" id="amBtnTicket" style="display:none" onclick="openAuditLinkedTicket()">Buka Tiket</button>
+        <button class="btn btn-secondary btn-sm" onclick="copyAuditJson()">Salin JSON</button>
+        <button class="btn btn-secondary btn-sm" onclick="closeAuditModal()">Tutup</button>
+      </div>
+    </div>
+    <div class="pir-meta-grid" id="amMetaGrid" style="margin-bottom:14px"></div>
+    <div style="font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px">Detail Metadata (JSON)</div>
+    <pre class="json-pre" id="amJsonBody"></pre>
+  </div>
+</div>
+
+<div class="chart-tooltip" id="chartTip"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const fmtTime = iso => iso ? new Date(iso).toLocaleString('id-ID', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }) : '-';
+const fmtTimeSec = iso => iso ? new Date(iso).toLocaleString('id-ID', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit' }) : '-';
+const fmtDateLong = iso => iso ? new Date(iso).toLocaleDateString('id-ID', { day:'numeric', month:'long', year:'numeric' }) : '-';
+const fmtMin = m => {
+  if (m === null || m === undefined || isNaN(m)) return '—';
+  const v = Number(m);
+  if (v < 1) return `${Math.round(v * 60)} dtk`;
+  if (v < 60) return `${v.toFixed(1)} mnt`;
+  const h = Math.floor(v / 60);
+  const rem = Math.round(v % 60);
+  return `${h}j ${rem}m`;
+};
+const fmtSec = s => {
+  if (s === null || s === undefined || isNaN(s)) return '—';
+  const v = Number(s);
+  if (v < 60) return `${Math.round(v)} dtk`;
+  if (v < 3600) return `${(v / 60).toFixed(1)} mnt`;
+  return `${(v / 3600).toFixed(1)} jam`;
+};
+
+let ticketCache = {};
+let sessionCache = {};
+let auditCache = {};
+let activeAuditItem = null;
+let activeTab = 'dashboard';
+let analyticsDays = 14;
+let dashCustomFrom = '';
+let dashCustomTo = '';
+let chatFilter = '';
+let activeModalTicketId = null;
+let activeChatTicketId = null;
+
+const pageTitles = {
+  dashboard: 'Dashboard Operasional',
+  tickets: 'Tiket & Laporan',
+  chats: 'Riwayat Relay Chat',
+  kb: 'Knowledge Base',
+  engineers: 'Tim PIC',
+  audit: 'Audit Log'
+};
+const PALETTE = ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#64748b'];
+
+if (localStorage.getItem('theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+function toggleTheme() {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  localStorage.setItem('theme', isDark ? 'light' : 'dark');
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  setTimeout(() => el.style.display = 'none', 2800);
+}
+
+const tipEl = document.getElementById('chartTip');
+function showTip(ev, html) {
+  tipEl.innerHTML = html;
+  tipEl.style.display = 'block';
+  const x = Math.min(window.innerWidth - 270, ev.clientX + 14);
+  const y = Math.max(10, ev.clientY - 12);
+  tipEl.style.left = x + 'px';
+  tipEl.style.top = y + 'px';
+}
+function hideTip() { tipEl.style.display = 'none'; }
+
+function openModal() { document.getElementById('engModal').classList.add('open'); }
+function closeModal() { document.getElementById('engModal').classList.remove('open'); }
+function closeReport() { document.getElementById('reportModal').classList.remove('open'); activeModalTicketId = null; }
+
+function switchTab(name) {
+  activeTab = name;
+  document.querySelectorAll('.nav-item[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + name));
+  document.getElementById('pageTitle').textContent = pageTitles[name] || 'Console';
+  document.getElementById('btnAddPic').style.display = name === 'engineers' ? 'inline-flex' : 'none';
+  document.getElementById('btnQuickXlsx').style.display = (name === 'dashboard' || name === 'tickets') ? 'inline-flex' : 'none';
+  document.getElementById('sidebar').classList.remove('open');
+  syncExportLinks();
+  loadTabData(name);
+}
+
+function syncExportLinks() {
+  const qs = new URLSearchParams();
+  let df = '', dt = '';
+  if (activeTab === 'tickets') {
+    df = document.getElementById('fDateFrom')?.value || '';
+    dt = document.getElementById('fDateTo')?.value || '';
+  } else if (activeTab === 'dashboard') {
+    df = dashCustomFrom;
+    dt = dashCustomTo;
+  }
+  if (df) qs.set('date_from', df);
+  if (dt) qs.set('date_to', dt);
+  const qstr = qs.toString() ? ('?' + qs.toString()) : '';
+  const xlsx = document.getElementById('btnQuickXlsx');
+  if (xlsx) xlsx.href = '/api/tickets/export.xlsx' + qstr;
+  const csv = document.getElementById('btnTicketCsv');
+  if (csv) csv.href = '/api/tickets/export.csv' + qstr;
+}
+
+function setAnalyticsDays(d) {
+  analyticsDays = d;
+  dashCustomFrom = '';
+  dashCustomTo = '';
+  document.getElementById('dashFrom').value = '';
+  document.getElementById('dashTo').value = '';
+  document.querySelectorAll('#dashRangeBar .seg-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.days) === d));
+  syncExportLinks();
+  loadAnalytics();
+}
+
+function onDashCustomDate() {
+  dashCustomFrom = document.getElementById('dashFrom').value;
+  dashCustomTo = document.getElementById('dashTo').value;
+  if (dashCustomFrom || dashCustomTo) {
+    document.querySelectorAll('#dashRangeBar .seg-btn').forEach(b => b.classList.remove('active'));
+  }
+  syncExportLinks();
+  loadAnalytics();
+}
+
+function setChatFilter(f) {
+  chatFilter = f;
+  document.querySelectorAll('#pane-chats .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.cfilter === f));
+  loadRelaySessions();
+}
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || 'Permintaan gagal');
+  }
+  return res.json();
+}
+
+// ============================================================================
+// DASHBOARD ANALYTICS & SVG CHARTS (Air-Gap Friendly · Zero External CDN)
+// ============================================================================
+async function loadAnalytics() {
+  const qs = new URLSearchParams();
+  if (dashCustomFrom || dashCustomTo) {
+    if (dashCustomFrom) qs.set('date_from', dashCustomFrom);
+    if (dashCustomTo) qs.set('date_to', dashCustomTo);
+  } else {
+    qs.set('days', analyticsDays);
+  }
+  const d = await api('/api/analytics?' + qs.toString());
+  const k = d.kpi;
+
+  const rangeTxt = d.range_label || `${d.days} hari terakhir (WIB)`;
+  document.getElementById('trendSub').textContent = rangeTxt;
+  const ptEl = document.getElementById('dashPeriodText');
+  if (ptEl) ptEl.textContent = rangeTxt;
+  const slaCls = k.sla_compliance_pct >= 90 ? 'good' : (k.sla_compliance_pct >= 70 ? 'warn' : 'bad');
+
+  document.getElementById('dashKpiGrid').innerHTML = `
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Total Tiket</span><span class="kpi-meta ${slaCls}">SLA ${k.sla_compliance_pct}%</span></div>
+      <div class="kpi-val">${k.total_tickets}</div>
+      <div class="kpi-sub">Selesai ${k.closed_tickets} · Aktif ${k.open_tickets + k.assigned_tickets}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Rata-rata Respon (MTTA)</span><span class="kpi-meta">Target ≤ 10 mnt</span></div>
+      <div class="kpi-val">${fmtMin(k.avg_mtta_min)}</div>
+      <div class="kpi-sub">Waktu antrean hingga diambil PIC</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Rata-rata Selesai (MTTR)</span><span class="kpi-meta">Handle ${fmtMin(k.avg_handle_min)}</span></div>
+      <div class="kpi-val">${fmtMin(k.avg_mttr_min)}</div>
+      <div class="kpi-sub">Total durasi lapor hingga ditutup</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Kecepatan Saling Balas</span><span class="kpi-meta">PIC ${fmtSec(k.avg_pic_reply_sec)}</span></div>
+      <div class="kpi-val">${fmtSec(k.avg_chat_reply_sec)}</div>
+      <div class="kpi-sub">Rata-rata jeda balasan · Pelapor ${fmtSec(k.avg_customer_reply_sec)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Volume Pesan Chat</span><span class="kpi-meta">${k.photo_messages + k.doc_messages} lampiran</span></div>
+      <div class="kpi-val">${k.total_messages}</div>
+      <div class="kpi-sub">PIC ${k.pic_messages} · Pelapor ${k.customer_messages}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Rating Pelayanan Tim</span><span class="kpi-meta">${k.rated_count} ulasan</span></div>
+      <div class="kpi-val">${k.avg_rating ? k.avg_rating + ' / 5.0' : '—'}</div>
+      <div class="kpi-sub">Penilaian pelapor pasca penyelesaian</div>
+    </div>
+  `;
+
+  renderTrendChart(d.daily_trend);
+  renderCategoryDonut(d.by_category, k.total_tickets);
+  renderDurationBars(d.ticket_durations);
+  renderChatRatioAndPic(k, d.pic_performance);
+  renderLiveQueue(d.active_queue);
+  renderRepeatIncidents(d.repeat_incidents || []);
+}
+
+function renderRepeatIncidents(rows) {
+  const card = document.getElementById('repeatCard');
+  const body = document.getElementById('repeatBody');
+  if (!rows || !rows.length) {
+    card.style.display = 'none';
+    return;
+  }
+  card.style.display = 'block';
+  body.innerHTML = rows.map(r => `
+    <tr>
+      <td><b>${esc(r.customer_name)}</b> <span class="muted">${r.customer_username ? '@' + esc(r.customer_username) : ''}</span></td>
+      <td><span class="sla-pill sla-wait">${r.ticket_count_7d} tiket / 7 hari</span></td>
+      <td><span class="cat-pill">${esc(r.last_category)}</span></td>
+      <td class="mono"><b>#${esc(r.last_ticket_id)}</b><div class="muted">${fmtTime(r.last_created_at)}</div></td>
+      <td><button class="btn btn-secondary btn-sm" onclick="filterTicketsByCustomer('${esc(r.customer_name)}')">Tinjau Riwayat</button></td>
+    </tr>
+  `).join('');
+}
+
+function filterTicketsByCustomer(name) {
+  switchTab('tickets');
+  document.getElementById('fSearch').value = name;
+  loadTickets();
+}
+
+async function loadKb() {
+  const qs = new URLSearchParams();
+  const q = document.getElementById('kbSearch').value.trim();
+  const cat = document.getElementById('kbCategory').value;
+  if (q) qs.set('q', q);
+  if (cat) qs.set('category', cat);
+  const d = await api('/api/kb?' + qs.toString());
+  const grid = document.getElementById('kbGrid');
+  const items = d.items || [];
+  if (!items.length) {
+    grid.innerHTML = '<div class="card" style="grid-column:1/-1;padding:30px;text-align:center"><span class="muted">Tidak ada arsip solusi RCA yang sesuai pencarian.</span></div>';
+    return;
+  }
+  grid.innerHTML = items.map(k => `
+    <div class="kb-card">
+      <div class="kb-top">
+        <span class="cat-pill">${esc(k.category)}</span>
+        <span class="mono muted">#${esc(k.ticket_id)} · ${fmtDateLong(k.closed_at || k.created_at)}</span>
+      </div>
+      <div class="kb-issue">${esc(k.report_issue)}</div>
+      <div class="kb-row"><b>Root Cause</b>${esc(k.report_root_cause || '-')}</div>
+      <div class="kb-row"><b>Resolve</b>${esc(k.report_resolve || '-')}</div>
+      <div class="kb-foot">
+        <span class="muted">PIC: ${esc(k.pic_name || '-')}${k.has_evidence ? ' · Ada Foto' : ''}</span>
+        <button class="btn btn-secondary btn-sm" onclick="openKbTicket('${esc(k.ticket_id)}')">Buka Laporan</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function openKbTicket(tid) {
+  if (!ticketCache[tid]) await loadTickets();
+  if (ticketCache[tid]) openReport(tid, 'rca');
+}
+
+function renderTrendChart(rows) {
+  const box = document.getElementById('trendChartBox');
+  if (!rows || !rows.length) {
+    box.innerHTML = '<div class="muted" style="padding:36px;text-align:center">Belum ada data tren.</div>';
+    return;
+  }
+  const W = 680, H = 225, padL = 34, padR = 34, padT = 16, padB = 30;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const maxT = Math.max(4, ...rows.map(r => Number(r.tickets_created)));
+  const maxM = Math.max(4, ...rows.map(r => Number(r.messages_count)));
+  const stepX = plotW / rows.length;
+  const barW = Math.max(8, Math.min(24, stepX * 0.45));
+
+  let gridSvg = '';
+  for (let i = 0; i <= 4; i++) {
+    const y = padT + (plotH * i) / 4;
+    const valL = Math.round(maxT * (1 - i / 4));
+    const valR = Math.round(maxM * (1 - i / 4));
+    gridSvg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-dasharray="${i === 4 ? '' : '3,3'}" />`;
+    gridSvg += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="10" fill="var(--muted)">${valL}</text>`;
+    gridSvg += `<text x="${W - padR + 8}" y="${y + 4}" text-anchor="start" font-size="10" fill="#10b981">${valR}</text>`;
+  }
+
+  let barsSvg = '';
+  const pts = [];
+  let labelsSvg = '';
+  const labelEvery = rows.length > 16 ? 3 : (rows.length > 10 ? 2 : 1);
+
+  rows.forEach((r, idx) => {
+    const cx = padL + stepX * idx + stepX / 2;
+    const tVal = Number(r.tickets_created);
+    const mVal = Number(r.messages_count);
+    const bh = (tVal / maxT) * plotH;
+    const by = padT + plotH - bh;
+    barsSvg += `<rect x="${cx - barW / 2}" y="${by}" width="${barW}" height="${Math.max(bh, tVal > 0 ? 3 : 0)}" rx="3" fill="var(--accent)" opacity="0.82" />`;
+
+    const my = padT + plotH - (mVal / maxM) * plotH;
+    pts.push({ cx, my, r });
+
+    if (idx % labelEvery === 0 || idx === rows.length - 1) {
+      labelsSvg += `<text x="${cx}" y="${H - 8}" text-anchor="middle" font-size="10" fill="var(--muted)">${esc(r.label)}</text>`;
+    }
+  });
+
+  const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.cx.toFixed(1)} ${p.my.toFixed(1)}`).join(' ');
+  const areaD = `${lineD} L ${pts[pts.length - 1].cx.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${pts[0].cx.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
+
+  let dotsSvg = '';
+  let hitsSvg = '';
+  pts.forEach(p => {
+    dotsSvg += `<circle cx="${p.cx}" cy="${p.my}" r="3.2" fill="#10b981" stroke="var(--surface)" stroke-width="1.5" />`;
+    const tipHtml = `<b>${esc(p.r.label)}</b><br/>Tiket Masuk: <b>${p.r.tickets_created}</b> (Selesai: ${p.r.tickets_closed})<br/>Pesan Relay Chat: <b>${p.r.messages_count}</b>`;
+    hitsSvg += `<rect x="${p.cx - stepX / 2}" y="${padT}" width="${stepX}" height="${plotH}" fill="transparent" style="cursor:crosshair"
+      onmousemove='showTip(event, ${JSON.stringify(tipHtml)})' onmouseleave="hideTip()" />`;
+  });
+
+  box.innerHTML = `
+    <svg class="chart-svg" viewBox="0 0 ${W} ${H}">
+      <defs>
+        <linearGradient id="msgAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#10b981" stop-opacity="0.22" />
+          <stop offset="100%" stop-color="#10b981" stop-opacity="0.01" />
+        </linearGradient>
+      </defs>
+      ${gridSvg}
+      ${barsSvg}
+      <path d="${areaD}" fill="url(#msgAreaGrad)" />
+      <path d="${lineD}" fill="none" stroke="#10b981" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" />
+      ${dotsSvg}
+      ${labelsSvg}
+      ${hitsSvg}
+    </svg>
+  `;
+}
+
+function renderCategoryDonut(cats, total) {
+  const box = document.getElementById('categoryDonutBox');
+  if (!cats || !cats.length || !total) {
+    box.innerHTML = '<div class="muted" style="padding:36px;text-align:center;width:100%">Belum ada data kategori.</div>';
+    return;
+  }
+  const r = 62, cx = 82, cy = 82, circ = 2 * Math.PI * r;
+  let offset = 0;
+  let slices = '';
+  let leg = '';
+
+  cats.forEach((c, i) => {
+    const color = PALETTE[i % PALETTE.length];
+    const pct = (Number(c.count) / total) * 100;
+    const len = (pct / 100) * circ;
+    const tipHtml = `<b>${esc(c.category)}</b><br/>Total: <b>${c.count}</b> tiket (${pct.toFixed(1)}%)<br/>Avg MTTR: <b>${fmtMin(c.avg_mttr_min)}</b>`;
+    slices += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="20"
+      stroke-dasharray="${len.toFixed(2)} ${(circ - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}"
+      transform="rotate(-90 ${cx} ${cy})" style="cursor:pointer"
+      onmousemove='showTip(event, ${JSON.stringify(tipHtml)})' onmouseleave="hideTip()" />`;
+    offset += len;
+
+    leg += `
+      <div class="dleg-row">
+        <div class="dleg-left">
+          <span class="leg-dot" style="background:${color}"></span>
+          <span class="dleg-name">${esc(c.category)}</span>
+        </div>
+        <div class="dleg-right"><b>${c.count}</b> (${pct.toFixed(0)}%) · ${fmtMin(c.avg_mttr_min)}</div>
+      </div>
+    `;
+  });
+
+  box.innerHTML = `
+    <div class="donut-svg-box">
+      <svg viewBox="0 0 164 164" width="164" height="164">${slices}</svg>
+      <div class="donut-center"><b>${total}</b><span>Tiket</span></div>
+    </div>
+    <div class="donut-legend">${leg}</div>
+  `;
+}
+
+function renderDurationBars(items) {
+  const box = document.getElementById('durationChartBox');
+  if (!items || !items.length) {
+    box.innerHTML = '<div class="muted" style="padding:28px;text-align:center">Belum ada riwayat durasi tiket.</div>';
+    return;
+  }
+  const maxTotal = Math.max(1, ...items.map(r => Number(r.queue_min || 0) + Number(r.handle_min || 0)));
+  box.innerHTML = items.slice(0, 8).map(r => {
+    const q = Number(r.queue_min || 0);
+    const h = Number(r.handle_min || 0);
+    const qPct = Math.max(q > 0 ? 4 : 0, (q / maxTotal) * 100);
+    const hPct = Math.max(h > 0 ? 4 : 0, (h / maxTotal) * 100);
+    const replyTxt = r.avg_reply_sec !== null ? `Balas ${fmtSec(r.avg_reply_sec)}` : '';
+    const tipHtml = `<b>#${esc(r.ticket_id)}</b> (${esc(r.status)})<br/>Antrean: <b>${fmtMin(q)}</b><br/>Penanganan/Chat: <b>${fmtMin(h)}</b><br/>Pesan Chat: <b>${r.msg_count}</b>${r.avg_reply_sec !== null ? '<br/>Rata-rata Balas: <b>' + fmtSec(r.avg_reply_sec) + '</b>' : ''}`;
+    return `
+      <div class="dur-row" onclick="jumpToChat('${esc(r.ticket_id)}')"
+           onmousemove='showTip(event, ${JSON.stringify(tipHtml)})' onmouseleave="hideTip()">
+        <div class="dur-head">
+          <div class="dur-title">
+            <span class="mono"><b>#${esc(r.ticket_id)}</b></span>
+            <span class="st st-${esc(r.status)}">${esc(r.status)}</span>
+            <span class="muted">${esc(r.customer_name)}</span>
+          </div>
+          <div class="dur-metrics">
+            <span>${r.msg_count} pesan</span>
+            ${replyTxt ? `<span>${replyTxt}</span>` : ''}
+            <span><b>${fmtMin(q + h)}</b></span>
+          </div>
+        </div>
+        <div class="dur-track">
+          ${q > 0 ? `<div class="dur-seg-q ${h <= 0 ? 'dur-seg-only' : ''}" style="width:${qPct.toFixed(1)}%"></div>` : ''}
+          ${h > 0 ? `<div class="dur-seg-h ${q <= 0 ? 'dur-seg-only' : ''}" style="width:${hPct.toFixed(1)}%"></div>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderChatRatioAndPic(k, pics) {
+  const totalMsg = Number(k.total_messages || 0);
+  const picPct = totalMsg > 0 ? (Number(k.pic_messages || 0) / totalMsg) * 100 : 50;
+  const custPct = 100 - picPct;
+  const textMsg = Math.max(0, totalMsg - Number(k.photo_messages || 0) - Number(k.doc_messages || 0));
+
+  document.getElementById('chatRatioBox').innerHTML = `
+    <div class="mini-stat-grid">
+      <div class="mini-stat"><div class="k">Pesan Teks</div><div class="v">${textMsg}</div></div>
+      <div class="mini-stat"><div class="k">Lampiran Foto</div><div class="v">${k.photo_messages || 0}</div></div>
+      <div class="mini-stat"><div class="k">Dokumen / File</div><div class="v">${k.doc_messages || 0}</div></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)">
+      <span>PIC: <b style="color:var(--text)">${k.pic_messages || 0}</b> (${totalMsg ? picPct.toFixed(0) : 0}%)</span>
+      <span>Pelapor: <b style="color:var(--text)">${k.customer_messages || 0}</b> (${totalMsg ? custPct.toFixed(0) : 0}%)</span>
+    </div>
+    <div class="ratio-bar">
+      <div style="width:${picPct.toFixed(1)}%;background:var(--accent)"></div>
+      <div style="width:${custPct.toFixed(1)}%;background:#10b981"></div>
+    </div>
+  `;
+
+  const body = document.getElementById('picPerfBody');
+  if (!pics || !pics.length) {
+    body.innerHTML = '<tr><td colspan="4" class="muted" style="text-align:center;padding:16px">Belum ada PIC terdaftar.</td></tr>';
+    return;
+  }
+  body.innerHTML = pics.map(p => `
+    <tr>
+      <td>
+        <b>${esc(p.full_name)}</b>
+        <div class="muted">${esc(p.role)} · ${p.active_tickets > 0 ? '<span style="color:var(--amber);font-weight:600">Sedang Chat</span>' : (p.is_active ? 'Siaga' : 'Nonaktif')}</div>
+      </td>
+      <td><b>${p.closed_tickets}</b> <span class="muted">/ ${p.total_tickets}</span></td>
+      <td class="mono">${fmtMin(p.avg_mtta_min)}</td>
+      <td class="mono">${p.sent_messages} pesan<div class="muted">Balas ${fmtSec(p.avg_reply_sec)}</div></td>
+    </tr>
+  `).join('');
+}
+
+function renderLiveQueue(queue) {
+  const body = document.getElementById('liveQueueBody');
+  const liveCnt = (queue || []).filter(q => q.status === 'ASSIGNED').length;
+  const pill = document.getElementById('liveChatPill');
+  pill.textContent = liveCnt;
+  pill.style.display = liveCnt > 0 ? 'inline-block' : 'none';
+
+  if (!queue || !queue.length) {
+    body.innerHTML = '<tr><td colspan="6" class="muted" style="text-align:center;padding:22px">Semua antrean bersih — tidak ada tiket aktif atau menunggu saat ini.</td></tr>';
+    return;
+  }
+  body.innerHTML = queue.map(q => `
+    <tr>
+      <td><div class="mono"><b>#${esc(q.ticket_id)}</b></div><div class="muted">${esc(q.category)} · ${fmtTime(q.created_at)}</div></td>
+      <td style="max-width:340px"><b>${esc(q.customer_name)}</b><div class="muted">${esc(q.description)}</div></td>
+      <td>${q.pic_name ? `<b>${esc(q.pic_name)}</b>` : '<span class="muted">Menunggu PIC</span>'}</td>
+      <td><span class="st st-${esc(q.status)}">${esc(q.status)}</span></td>
+      <td class="mono">${q.msg_count} pesan</td>
+      <td><button class="btn btn-secondary btn-sm" onclick="jumpToChat('${esc(q.ticket_id)}')">Pantau Chat</button></td>
+    </tr>
+  `).join('');
+}
+
+function jumpToChat(tid) {
+  switchTab('chats');
+  setTimeout(() => selectRelaySession(tid, true), 120);
+}
+
+// ============================================================================
+// RIWAYAT RELAY CHAT EXPLORER (SPLIT-PANE + INTER-MESSAGE DELTA)
+// ============================================================================
+async function loadRelaySessions() {
+  const qs = new URLSearchParams();
+  const q = document.getElementById('chatSearch').value.trim();
+  const df = document.getElementById('chatDateFrom').value;
+  const dt = document.getElementById('chatDateTo').value;
+  if (q) qs.set('q', q);
+  if (chatFilter) qs.set('status', chatFilter);
+  if (df) qs.set('date_from', df);
+  if (dt) qs.set('date_to', dt);
+
+  const d = await api('/api/relay-sessions?' + qs.toString());
+  const list = document.getElementById('relaySessionList');
+  sessionCache = {};
+
+  if (!d.items.length) {
+    list.innerHTML = '<div class="muted" style="padding:26px;text-align:center">Tidak ada sesi percakapan ditemukan.</div>';
+    return;
+  }
+
+  list.innerHTML = d.items.map(s => {
+    sessionCache[s.ticket_id] = s;
+    const isSel = activeChatTicketId === s.ticket_id;
+    let preview = s.description;
+    if (s.last_content) preview = `${s.last_role === 'PIC' ? 'PIC: ' : 'Pelapor: '}${s.last_content}`;
+    else if (s.last_type === 'PHOTO') preview = `${s.last_role === 'PIC' ? 'PIC' : 'Pelapor'} mengirim foto`;
+    else if (s.last_type === 'DOCUMENT') preview = `${s.last_role === 'PIC' ? 'PIC' : 'Pelapor'} mengirim ${s.last_file_name || 'dokumen'}`;
+
+    return `
+      <div class="ce-item ${isSel ? 'active' : ''}" onclick="selectRelaySession('${esc(s.ticket_id)}')">
+        <div class="ce-item-top">
+          <span class="mono"><b>#${esc(s.ticket_id)}</b></span>
+          <span class="st st-${esc(s.status)}">${s.status === 'ASSIGNED' ? 'LIVE' : esc(s.status)}</span>
+        </div>
+        <div style="font-size:12.5px;font-weight:600">${esc(s.customer_name)} <span class="muted" style="font-weight:400">↔ ${esc(s.engineer_name || 'Menunggu PIC')}</span></div>
+        <div class="ce-preview">${esc(preview)}</div>
+        <div class="ce-chips">
+          <span class="chip">${s.message_count} pesan</span>
+          <span class="chip">${fmtMin(s.handle_min)}</span>
+          ${s.avg_reply_sec !== null ? `<span class="chip">Balas ${fmtSec(s.avg_reply_sec)}</span>` : ''}
+          ${(s.photo_count + s.doc_count) > 0 ? `<span class="chip">${s.photo_count + s.doc_count} lampiran</span>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  if (!activeChatTicketId && d.items.length) {
+    selectRelaySession(d.items[0].ticket_id);
+  }
+}
+
+function buildChatTimelineHtml(tid, ticketMeta, msgs) {
+  const parts = [];
+  if (ticketMeta) {
+    parts.push(`
+      <div class="chat-row cust">
+        <div class="chat-meta">Pelapor · ${esc(ticketMeta.customer_name)} · ${fmtTime(ticketMeta.created_at)} (Keluhan Awal)</div>
+        <div class="chat-bubble">${esc(ticketMeta.description)}</div>
+      </div>
+    `);
+  }
+  if (!msgs.length) {
+    parts.push('<div class="chat-row sys"><div class="chat-sys-pill">Belum ada percakapan Relay Chat pada tiket ini.</div></div>');
+    return parts.join('');
+  }
+
+  let prevRole = null;
+  let prevMs = null;
+
+  for (const m of msgs) {
+    if (m.sender_role === 'SYSTEM') {
+      parts.push(`<div class="chat-row sys"><div class="chat-sys-pill">${esc(m.content)} · ${fmtTime(m.created_at)}</div></div>`);
+      continue;
+    }
+    const curMs = m.created_at ? new Date(m.created_at).getTime() : null;
+    let deltaBadge = '';
+    if (prevRole && prevRole !== m.sender_role && prevMs && curMs && curMs >= prevMs) {
+      const diffSec = Math.round((curMs - prevMs) / 1000);
+      if (diffSec <= 86400) {
+        deltaBadge = `<span class="turn-delta" title="Jeda balasan dari pesan sebelumnya">+${fmtSec(diffSec)}</span>`;
+      }
+    }
+    prevRole = m.sender_role;
+    prevMs = curMs;
+
+    const cls = m.sender_role === 'PIC' ? 'pic' : 'cust';
+    const roleLabel = m.sender_role === 'PIC' ? 'PIC (Network IT Support)' : 'Pelapor';
+    const mediaUrl = `/api/tickets/${encodeURIComponent(tid)}/messages/${m.id}/media`;
+    let mediaHtml = '';
+    if (m.has_file && m.message_type === 'PHOTO') {
+      const lbTitle = `Lampiran Foto Chat — #${tid}`;
+      const lbSub = `${roleLabel} (${m.sender_name || '-'}) · ${fmtTime(m.created_at)}`;
+      mediaHtml = `<img class="chat-img" src="${mediaUrl}" alt="Foto lampiran" loading="lazy" onclick='openLightbox(${JSON.stringify(mediaUrl)}, ${JSON.stringify(lbTitle)}, ${JSON.stringify(lbSub)}, ${JSON.stringify(tid + "-chat-" + m.id + ".jpg")})' title="Klik untuk perbesar" />`;
+    } else if (m.has_file && m.message_type === 'DOCUMENT') {
+      mediaHtml = `<a class="chat-doc" href="${mediaUrl}" target="_blank" rel="noopener">Unduh: ${esc(m.file_name || 'Dokumen')}</a>`;
+    }
+    const txtHtml = m.content ? `<div>${esc(m.content)}</div>` : '';
+    parts.push(`
+      <div class="chat-row ${cls}">
+        <div class="chat-meta">${roleLabel} · ${esc(m.sender_name || '-')} · ${fmtTime(m.created_at)} ${deltaBadge}</div>
+        <div class="chat-bubble">${txtHtml}${mediaHtml}</div>
+      </div>
+    `);
+  }
+  return parts.join('');
+}
+
+async function selectRelaySession(tid, reloadList = false) {
+  if (!tid) return;
+  activeChatTicketId = tid;
+  if (reloadList && !sessionCache[tid]) await loadRelaySessions();
+  const s = sessionCache[tid] || ticketCache[tid];
+
+  document.querySelectorAll('.ce-item').forEach(el => {
+    el.classList.toggle('active', el.textContent.includes('#' + tid));
+  });
+
+  document.getElementById('ceTitle').textContent = `Relay Chat — #${tid}`;
+  document.getElementById('ceSub').textContent = s
+    ? `Pelapor: ${s.customer_name} · PIC: ${s.engineer_name || 'Menunggu PIC'} · Kategori: ${s.category} · Status: ${s.status}`
+    : '';
+  document.getElementById('ceBtnRefresh').style.display = 'inline-flex';
+  document.getElementById('ceBtnRca').style.display = s ? 'inline-flex' : 'none';
+
+  const tel = document.getElementById('ceTelemetry');
+  if (s && s.queue_min !== undefined) {
+    tel.style.display = 'grid';
+    tel.innerHTML = `
+      <div class="ce-tel-box"><div class="k">Antrean (MTTA)</div><div class="v">${fmtMin(s.queue_min)}</div></div>
+      <div class="ce-tel-box"><div class="k">Durasi Penanganan</div><div class="v">${fmtMin(s.handle_min)}</div></div>
+      <div class="ce-tel-box"><div class="k">Volume Pesan</div><div class="v">${s.message_count} <span class="muted" style="font-weight:400">(P:${s.pic_msg_count} · U:${s.customer_msg_count})</span></div></div>
+      <div class="ce-tel-box"><div class="k">Avg Jeda Balas</div><div class="v">${fmtSec(s.avg_reply_sec)}</div></div>
+    `;
+  } else {
+    tel.style.display = 'none';
+  }
+
+  const feed = document.getElementById('ceMessages');
+  feed.innerHTML = '<div class="muted" style="text-align:center;margin:auto">Memuat percakapan...</div>';
+  try {
+    const d = await api(`/api/tickets/${encodeURIComponent(tid)}/messages`);
+    feed.innerHTML = buildChatTimelineHtml(tid, s, d.items || []);
+    feed.scrollTop = feed.scrollHeight;
+  } catch (e) {
+    feed.innerHTML = `<div class="muted" style="text-align:center;margin:auto">Gagal memuat chat: ${esc(e.message)}</div>`;
+  }
+}
+
+// ============================================================================
+// ENTERPRISE FULLSCREEN IMAGE LIGHTBOX (ZOOM · PAN · ROTATE · DOWNLOAD)
+// ============================================================================
+let lbState = { scale: 1, rot: 0, tx: 0, ty: 0, dragging: false, sx: 0, sy: 0 };
+
+function lbApply() {
+  const img = document.getElementById('lbImg');
+  img.style.transform = `translate(${lbState.tx}px, ${lbState.ty}px) scale(${lbState.scale}) rotate(${lbState.rot}deg)`;
+  document.getElementById('lbZoomVal').textContent = Math.round(lbState.scale * 100) + '%';
+}
+
+function openLightbox(src, title, sub, filename) {
+  lbState = { scale: 1, rot: 0, tx: 0, ty: 0, dragging: false, sx: 0, sy: 0 };
+  document.getElementById('lbImg').src = src;
+  document.getElementById('lbTitle').textContent = title || 'Preview Gambar';
+  document.getElementById('lbSub').textContent = sub || '';
+  const dl = document.getElementById('lbDownload');
+  dl.href = src;
+  dl.setAttribute('download', filename || 'evidence.jpg');
+  document.getElementById('lbOpenTab').href = src;
+  lbApply();
+  document.getElementById('imgLightbox').classList.add('open');
+}
+
+function closeLightbox() {
+  document.getElementById('imgLightbox').classList.remove('open');
+}
+function lbZoom(delta) {
+  lbState.scale = Math.max(0.5, Math.min(4, Number((lbState.scale + delta).toFixed(2))));
+  if (lbState.scale <= 1) { lbState.tx = 0; lbState.ty = 0; }
+  lbApply();
+}
+function lbRotate() {
+  lbState.rot = (lbState.rot + 90) % 360;
+  lbApply();
+}
+function lbReset() {
+  lbState.scale = 1; lbState.rot = 0; lbState.tx = 0; lbState.ty = 0;
+  lbApply();
+}
+
+(() => {
+  const vp = document.getElementById('lbViewport');
+  vp.addEventListener('wheel', e => {
+    if (!document.getElementById('imgLightbox').classList.contains('open')) return;
+    e.preventDefault();
+    lbZoom(e.deltaY < 0 ? 0.2 : -0.2);
+  }, { passive: false });
+  vp.addEventListener('mousedown', e => {
+    if (e.target.id !== 'lbImg') return;
+    lbState.dragging = true;
+    lbState.sx = e.clientX - lbState.tx;
+    lbState.sy = e.clientY - lbState.ty;
+    vp.classList.add('dragging');
+  });
+  window.addEventListener('mousemove', e => {
+    if (!lbState.dragging) return;
+    lbState.tx = e.clientX - lbState.sx;
+    lbState.ty = e.clientY - lbState.sy;
+    lbApply();
+  });
+  window.addEventListener('mouseup', () => {
+    if (!lbState.dragging) return;
+    lbState.dragging = false;
+    vp.classList.remove('dragging');
+  });
+  window.addEventListener('keydown', e => {
+    if (!document.getElementById('imgLightbox').classList.contains('open')) return;
+    if (e.key === 'Escape') closeLightbox();
+    else if (e.key === '+' || e.key === '=') lbZoom(0.25);
+    else if (e.key === '-') lbZoom(-0.25);
+    else if (e.key === '0') lbReset();
+    else if (e.key === 'r' || e.key === 'R') lbRotate();
+  });
+})();
+
+function getSlaBadge(t) {
+  if (!t.sla_deadline) return { cls: 'sla-wait', label: 'SLA N/A', met: null };
+  const dl = new Date(t.sla_deadline).getTime();
+  if (t.claimed_at) {
+    const met = new Date(t.claimed_at).getTime() <= dl;
+    return met ? { cls: 'sla-ok', label: 'SLA MET', met: true } : { cls: 'sla-breach', label: 'SLA BREACH', met: false };
+  }
+  const overdue = Date.now() > dl;
+  return overdue ? { cls: 'sla-breach', label: 'OVERDUE', met: false } : { cls: 'sla-wait', label: 'IN SLA', met: true };
+}
+
+function getInitials(name) {
+  return String(name || 'P').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || 'P';
+}
+
+// ============================================================================
+// MODAL POST-INCIDENT REPORT (ENTERPRISE PIR / RCA) + TRANSCRIPT
+// ============================================================================
+function switchModalTab(tab) {
+  const isRca = tab === 'rca';
+  document.getElementById('mtab-rca').classList.toggle('active', isRca);
+  document.getElementById('mtab-chat').classList.toggle('active', !isRca);
+  document.getElementById('modalPaneRca').style.display = isRca ? 'block' : 'none';
+  document.getElementById('modalPaneChat').style.display = isRca ? 'none' : 'block';
+  document.getElementById('btnPrintRca').style.display = isRca ? 'inline-flex' : 'none';
+  document.getElementById('btnRefreshChat').style.display = isRca ? 'none' : 'inline-flex';
+}
+
+async function loadTicketChat(tid) {
+  if (!tid) return;
+  const t = ticketCache[tid] || sessionCache[tid];
+  const feed = document.getElementById('chatFeed');
+  feed.innerHTML = '<div class="muted" style="text-align:center;padding:24px">Memuat riwayat percakapan...</div>';
+  try {
+    const d = await api(`/api/tickets/${encodeURIComponent(tid)}/messages`);
+    const msgs = d.items || [];
+    const realCount = msgs.filter(m => m.sender_role === 'CUSTOMER' || m.sender_role === 'PIC').length;
+    document.getElementById('chatCountBadge').textContent = realCount > 0 ? `(${realCount})` : '';
+    feed.innerHTML = buildChatTimelineHtml(tid, t, msgs);
+    feed.scrollTop = feed.scrollHeight;
+  } catch (e) {
+    feed.innerHTML = `<div class="muted" style="text-align:center;padding:24px">Gagal memuat percakapan: ${esc(e.message)}</div>`;
+  }
+}
+
+function openReport(tid, initialTab) {
+  const t = ticketCache[tid] || sessionCache[tid];
+  if (!t) return;
+  activeModalTicketId = tid;
+
+  const sla = getSlaBadge(t);
+  const createdMs = t.created_at ? new Date(t.created_at).getTime() : null;
+  const claimedMs = t.claimed_at ? new Date(t.claimed_at).getTime() : null;
+  const closedMs = (t.closed_at || t.resolved_at) ? new Date(t.closed_at || t.resolved_at).getTime() : null;
+  const mtta = (createdMs && claimedMs) ? Math.max(0, (claimedMs - createdMs) / 60000) : null;
+  const handle = (claimedMs && closedMs) ? Math.max(0, (closedMs - claimedMs) / 60000) : null;
+  const mttr = (createdMs && closedMs) ? Math.max(0, (closedMs - createdMs) / 60000) : null;
+  const evUrl = `/api/tickets/${encodeURIComponent(t.ticket_id)}/evidence`;
+  const evTitle = `Evidence Foto — #${t.ticket_id}`;
+  const evSub = `PIC: ${t.engineer_name || '-'} · ${fmtDateLong(t.closed_at || t.created_at)}${t.evidence_caption ? ' · ' + t.evidence_caption : ''}`;
+
+  const evSection = t.has_evidence ? `
+    <div class="ev-card">
+      <div class="ev-head">
+        <span class="ev-title">05 · Evidence &amp; Lampiran Verifikasi</span>
+        <div class="no-print" style="display:flex;gap:6px">
+          <button class="btn btn-secondary btn-sm" onclick='openLightbox(${JSON.stringify(evUrl)}, ${JSON.stringify(evTitle)}, ${JSON.stringify(evSub)}, ${JSON.stringify(t.ticket_id + "-evidence.jpg")})'>Perbesar</button>
+          <a class="btn btn-secondary btn-sm" href="${evUrl}" download="${esc(t.ticket_id)}-evidence.jpg">Unduh</a>
+          <a class="btn btn-secondary btn-sm" href="${evUrl}" target="_blank" rel="noopener">Buka</a>
+        </div>
+      </div>
+      <div class="ev-body">
+        <div class="ev-stage" onclick='openLightbox(${JSON.stringify(evUrl)}, ${JSON.stringify(evTitle)}, ${JSON.stringify(evSub)}, ${JSON.stringify(t.ticket_id + "-evidence.jpg")})'>
+          <div id="evLoader" class="muted" style="padding:28px 0">Memuat gambar evidence...</div>
+          <img style="display:none" src="${evUrl}" alt="Evidence ${esc(t.ticket_id)}"
+               onload="this.style.display='block';const l=document.getElementById('evLoader');if(l)l.remove();"
+               onerror="const l=document.getElementById('evLoader');if(l)l.textContent='Gagal memuat gambar evidence.';" />
+          <span class="ev-zoom-hint">Klik untuk Zoom &amp; Rotate</span>
+        </div>
+        ${t.evidence_caption ? `<div class="ev-caption"><b>Catatan Evidence:</b> ${esc(t.evidence_caption)}</div>` : ''}
+      </div>
+    </div>
+  ` : `
+    <div class="ev-card">
+      <div class="ev-head"><span class="ev-title">05 · Evidence &amp; Lampiran Verifikasi</span></div>
+      <div class="ev-body"><span class="muted">Tidak ada lampiran foto evidence pada tiket ini.</span></div>
+    </div>
+  `;
+
+  const rcaSection = t.report_issue ? `
+    <div class="rca-grid">
+      <div class="rca-card">
+        <div class="rca-card-head"><span class="idx">01 · Issue</span><span>Ringkasan Kendala</span></div>
+        <div class="rca-card-body">${esc(t.report_issue)}</div>
+      </div>
+      <div class="rca-card">
+        <div class="rca-card-head"><span class="idx">02 · Root Cause</span><span>Akar Penyebab</span></div>
+        <div class="rca-card-body">${esc(t.report_root_cause || '-')}</div>
+      </div>
+      <div class="rca-card">
+        <div class="rca-card-head"><span class="idx">03 · Resolve</span><span>Tindakan Perbaikan</span></div>
+        <div class="rca-card-body">${esc(t.report_resolve || '-')}</div>
+      </div>
+      <div class="rca-card">
+        <div class="rca-card-head"><span class="idx">04 · Result</span><span>Verifikasi Akhir</span></div>
+        <div class="rca-card-body">${esc(t.report_result || '-')}</div>
+      </div>
+    </div>
+    ${evSection}
+  ` : `
+    <div class="rca-grid" style="grid-template-columns:1fr">
+      <div class="rca-card">
+        <div class="rca-card-head"><span class="idx">Keluhan Awal</span><span>Laporan RCA Belum Diisi (${esc(t.status)})</span></div>
+        <div class="rca-card-body">${esc(t.description)}</div>
+      </div>
+    </div>
+  `;
+
+  const ratingHtml = t.rating
+    ? `<div class="stars">${'★'.repeat(t.rating)}${'☆'.repeat(5 - t.rating)}</div><div class="s">${t.feedback ? '“' + esc(t.feedback) + '”' : 'Tanpa komentar'}</div>`
+    : `<div class="v">—</div><div class="s">Belum ada rating</div>`;
+
+  document.getElementById('pirDocBody').innerHTML = `
+    <div class="pir-banner">
+      <div class="pir-brand">
+        <div class="pir-mark">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="6.5" cy="7.5" r="2.2" fill="currentColor" stroke="none"/>
+            <circle cx="17.5" cy="7.5" r="2.2" fill="currentColor" stroke="none"/>
+            <circle cx="12" cy="17" r="2.2" fill="currentColor" stroke="none"/>
+            <path d="M8.7 7.5h6.6M7.6 9.4l3.3 5.7M16.4 9.4l-3.3 5.7"/>
+          </svg>
+        </div>
+        <div>
+          <div class="pir-doc-title">Laporan Penyelesaian Insiden (RCA)</div>
+          <div class="pir-doc-sub">Network IT Support · ISO/IEC 27001:2022 A.5.24–A.5.28</div>
+        </div>
+      </div>
+      <div class="pir-id-block">
+        <div class="pir-id">#${esc(t.ticket_id)}</div>
+        <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:4px">
+          <span class="st st-${esc(t.status)}">${esc(t.status)}</span>
+          <span class="sla-pill ${sla.cls}">${sla.label}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="pir-meta-grid">
+      <div class="pir-meta-card">
+        <div class="k">Pelapor</div>
+        <div class="v">${esc(t.customer_name)}</div>
+        <div class="s">${t.customer_username ? '@' + esc(t.customer_username) : 'Tanpa username publik'}</div>
+      </div>
+      <div class="pir-meta-card">
+        <div class="k">PIC Penanggung Jawab</div>
+        <div class="v">${esc(t.engineer_name || 'Menunggu PIC')}</div>
+        <div class="s">${t.engineer_username ? '@' + esc(t.engineer_username) : '—'}</div>
+      </div>
+      <div class="pir-meta-card">
+        <div class="k">Kategori &amp; Total MTTR</div>
+        <div class="v">${esc(t.category || 'Network Support')}</div>
+        <div class="s">Total: <b>${fmtMin(mttr)}</b> · ${Number(t.message_count || 0)} pesan chat</div>
+      </div>
+      <div class="pir-meta-card">
+        <div class="k">Evaluasi Pelapor</div>
+        ${ratingHtml}
+      </div>
+    </div>
+
+    <div class="sla-stepper">
+      <div class="step-node done">
+        <div class="step-dot">1</div>
+        <div>
+          <div class="step-lbl">Tiket Dibuat</div>
+          <div class="step-time">${fmtTime(t.created_at)}</div>
+        </div>
+      </div>
+      <div class="step-line"><span class="step-dur">MTTA ${fmtMin(mtta)}</span></div>
+      <div class="step-node ${t.claimed_at ? 'done' : 'active'}">
+        <div class="step-dot">2</div>
+        <div>
+          <div class="step-lbl">Diambil PIC</div>
+          <div class="step-time">${t.claimed_at ? fmtTime(t.claimed_at) : 'Menunggu'}</div>
+        </div>
+      </div>
+      <div class="step-line"><span class="step-dur">Handle ${fmtMin(handle)}</span></div>
+      <div class="step-node ${closedMs ? 'done' : (t.claimed_at ? 'active' : '')}">
+        <div class="step-dot">3</div>
+        <div>
+          <div class="step-lbl">Selesai (Closed)</div>
+          <div class="step-time">${closedMs ? fmtTime(t.closed_at || t.resolved_at) : 'Berjalan'}</div>
+        </div>
+      </div>
+    </div>
+
+    ${rcaSection}
+
+    <div class="pir-print-foot">
+      <span>Dicetak pada: ${new Date().toLocaleString('id-ID')} WIB</span>
+      <span>Network IT Support · ISO/IEC 27001:2022 Incident Record</span>
+    </div>
+  `;
+
+  const msgCnt = Number(t.message_count || 0);
+  document.getElementById('chatCountBadge').textContent = msgCnt > 0 ? `(${msgCnt})` : '';
+  switchModalTab(initialTab || (t.report_issue ? 'rca' : 'chat'));
+  document.getElementById('reportModal').classList.add('open');
+  loadTicketChat(tid);
+}
+
+// ============================================================================
+// STANDARD PANES (OVERVIEW BADGES, ENTERPRISE TICKETS, ENGINEERS, AUDIT)
+// ============================================================================
+async function loadOverview() {
+  const d = await api('/api/overview');
+  const s = d.summary;
+  const active = Number(s.open_count) + Number(s.escalated_count) + Number(s.assigned_count);
+  document.getElementById('openPill').textContent = active;
+  const badge = document.getElementById('reqBadge');
+  badge.textContent = d.pending_requests;
+  badge.style.display = d.pending_requests > 0 ? 'inline-block' : 'none';
+}
+
+function resetTicketFilters() {
+  document.getElementById('fSearch').value = '';
+  document.getElementById('fStatus').value = '';
+  document.getElementById('fCategory').value = '';
+  document.getElementById('fEvidence').checked = false;
+  document.getElementById('fDateFrom').value = '';
+  document.getElementById('fDateTo').value = '';
+  loadTickets();
+}
+
+async function loadTickets() {
+  const qs = new URLSearchParams();
+  const q = document.getElementById('fSearch').value.trim();
+  const st = document.getElementById('fStatus').value;
+  const cat = document.getElementById('fCategory').value;
+  const evOnly = document.getElementById('fEvidence').checked;
+  const df = document.getElementById('fDateFrom').value;
+  const dt = document.getElementById('fDateTo').value;
+  if (q) qs.set('q', q);
+  if (st) qs.set('status', st);
+  if (cat) qs.set('category', cat);
+  if (evOnly) qs.set('has_evidence', 'true');
+  if (df) qs.set('date_from', df);
+  if (dt) qs.set('date_to', dt);
+
+  document.getElementById('btnResetTicketFilter').style.display = (q || st || cat || evOnly || df || dt) ? 'inline-flex' : 'none';
+  syncExportLinks();
+
+  const d = await api('/api/tickets?' + qs.toString());
+  const items = d.items || [];
+  const body = document.getElementById('ticketsBody');
+  ticketCache = {};
+
+  // Contextual KPI Summary Strip for filtered tickets
+  let closedCnt = 0, slaTotal = 0, slaMet = 0, rcaCnt = 0, evCnt = 0;
+  const mttas = [], mttrs = [];
+  items.forEach(t => {
+    if (t.status === 'CLOSED' || t.status === 'RESOLVED') closedCnt++;
+    if (t.report_issue) rcaCnt++;
+    if (t.has_evidence) evCnt++;
+    const sla = getSlaBadge(t);
+    if (t.claimed_at && t.sla_deadline) { slaTotal++; if (sla.met) slaMet++; }
+    if (t.claimed_at && t.created_at) mttas.push(Math.max(0, (new Date(t.claimed_at) - new Date(t.created_at)) / 60000));
+    if ((t.closed_at || t.resolved_at) && t.created_at) mttrs.push(Math.max(0, (new Date(t.closed_at || t.resolved_at) - new Date(t.created_at)) / 60000));
+  });
+  const avgMtta = mttas.length ? mttas.reduce((a, b) => a + b, 0) / mttas.length : null;
+  const avgMttr = mttrs.length ? mttrs.reduce((a, b) => a + b, 0) / mttrs.length : null;
+  const slaPct = slaTotal ? Math.round((slaMet / slaTotal) * 1000) / 10 : 100;
+
+  document.getElementById('ticketSummaryStrip').innerHTML = `
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Tiket Ditampilkan</span><span class="kpi-meta">${items.length - closedCnt} aktif</span></div>
+      <div class="kpi-val">${items.length}</div>
+      <div class="kpi-sub">Selesai (Closed): ${closedCnt} tiket</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Kepatuhan SLA</span><span class="kpi-meta ${slaPct >= 90 ? 'good' : 'warn'}">${slaMet}/${slaTotal}</span></div>
+      <div class="kpi-val">${slaPct}%</div>
+      <div class="kpi-sub">Klaim sebelum batas SLA</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Rata-rata MTTR</span><span class="kpi-meta">MTTA ${fmtMin(avgMtta)}</span></div>
+      <div class="kpi-val">${fmtMin(avgMttr)}</div>
+      <div class="kpi-sub">Durasi rata-rata penyelesaian</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Kelengkapan RCA</span><span class="kpi-meta">${evCnt} foto</span></div>
+      <div class="kpi-val">${rcaCnt} / ${items.length}</div>
+      <div class="kpi-sub">Dokumen RCA terisi lengkap</div>
+    </div>
+  `;
+
+  if (!items.length) {
+    body.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:30px">Tidak ada tiket yang sesuai filter.</td></tr>';
+    return;
+  }
+  body.innerHTML = items.map(t => {
+    ticketCache[t.ticket_id] = t;
+    const sla = getSlaBadge(t);
+    const stars = t.rating ? `<div class="stars">${'★'.repeat(t.rating)}${'☆'.repeat(5 - t.rating)}</div>` : '<span class="muted">Belum dirating</span>';
+    const fb = t.feedback ? `<div class="muted" style="margin-top:2px;max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(t.feedback)}">“${esc(t.feedback)}”</div>` : '';
+    const msgCnt = Number(t.message_count || 0);
+    const mtta = (t.claimed_at && t.created_at) ? Math.max(0, (new Date(t.claimed_at) - new Date(t.created_at)) / 60000) : null;
+    const mttr = ((t.closed_at || t.resolved_at) && t.created_at) ? Math.max(0, (new Date(t.closed_at || t.resolved_at) - new Date(t.created_at)) / 60000) : null;
+    const handle = (t.claimed_at && (t.closed_at || t.resolved_at)) ? Math.max(0, (new Date(t.closed_at || t.resolved_at) - new Date(t.claimed_at)) / 60000) : 0;
+    const tot = (mtta || 0) + handle;
+    const qPct = tot > 0 ? Math.max(8, ((mtta || 0) / tot) * 100) : 0;
+    const hPct = tot > 0 ? (100 - qPct) : 0;
+
+    const picHtml = t.engineer_name
+      ? `<div class="pic-cell"><div class="avatar-sm">${esc(getInitials(t.engineer_name))}</div><div><b>${esc(t.engineer_name)}</b><div class="muted">@${esc(t.engineer_username)}</div></div></div>`
+      : '<span class="muted">Menunggu PIC</span>';
+
+    return `
+      <tr style="cursor:pointer" onclick="openReport('${esc(t.ticket_id)}','${t.report_issue ? 'rca' : 'chat'}')">
+        <td>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span class="mono"><b>#${esc(t.ticket_id)}</b></span>
+            <span class="sla-pill ${sla.cls}">${sla.label}</span>
+            ${Number(t.repeat_count_7d || 0) >= 3 ? `<span class="sla-pill sla-wait" title="Pelapor membuat ${t.repeat_count_7d} tiket dalam 7 hari terakhir">Repeat ${t.repeat_count_7d}x/7h</span>` : ''}
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
+            <span class="cat-pill">${esc(t.category)}</span>
+            <span class="muted">${fmtTime(t.created_at)}</span>
+          </div>
+        </td>
+        <td style="max-width:290px">
+          <div><b>${esc(t.customer_name)}</b> <span class="muted">${t.customer_username ? '@' + esc(t.customer_username) : ''}</span></div>
+          <div style="margin-top:2px;color:var(--text-2)">${esc(t.description)}</div>
+        </td>
+        <td>${picHtml}</td>
+        <td>
+          <span class="st st-${esc(t.status)}">${esc(t.status)}</span>
+          ${t.report_issue ? '<div class="muted" style="margin-top:3px">RCA lengkap</div>' : ''}
+        </td>
+        <td class="mono">
+          <div>MTTA: <b>${fmtMin(mtta)}</b></div>
+          <div class="muted">MTTR: ${fmtMin(mttr)}</div>
+          ${tot > 0 ? `<div class="mini-dur-bar"><div style="width:${qPct.toFixed(0)}%;background:#f59e0b"></div><div style="width:${hPct.toFixed(0)}%;background:var(--accent)"></div></div>` : ''}
+        </td>
+        <td>
+          ${stars}${fb}
+          <div style="display:flex;gap:5px;margin-top:4px;flex-wrap:wrap">
+            ${t.has_evidence ? '<span class="chip">Foto</span>' : ''}
+            ${msgCnt > 0 ? `<span class="chip">${msgCnt} pesan</span>` : ''}
+          </div>
+        </td>
+        <td onclick="event.stopPropagation()">
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm" onclick="openReport('${esc(t.ticket_id)}','rca')">${t.report_issue ? 'Laporan RCA' : 'Detail'}</button>
+            <button class="btn btn-secondary btn-sm" onclick="openReport('${esc(t.ticket_id)}','chat')">Chat${msgCnt > 0 ? ' (' + msgCnt + ')' : ''}</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function loadRequests() {
+  const d = await api('/api/requests');
+  const pending = d.items.filter(r => r.status === 'PENDING');
+  document.getElementById('pendingCard').style.display = pending.length ? 'block' : 'none';
+  document.getElementById('requestsBody').innerHTML = pending.map(r => `
+    <tr>
+      <td><b>${esc(r.full_name)}</b> <span class="muted">@${esc(r.telegram_username || '-')}</span></td>
+      <td class="mono">${r.telegram_user_id}</td>
+      <td>${esc(r.site_name)}</td>
+      <td style="display:flex;gap:6px">
+        <button class="btn btn-ok btn-sm" onclick="reviewReq(${r.request_id},'APPROVE','PIC')">Approve</button>
+        <button class="btn btn-danger btn-sm" onclick="reviewReq(${r.request_id},'REJECT','PIC')">Tolak</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function reviewReq(id, decision, role) {
+  try {
+    await api(`/api/requests/${id}/review`, { method: 'POST', body: JSON.stringify({ decision, role }) });
+    toast(decision === 'APPROVE' ? 'PIC disetujui & aktif.' : 'Pengajuan ditolak.');
+    refreshAll();
+  } catch (e) { toast(e.message); }
+}
+
+async function loadEngineers() {
+  const d = await api('/api/engineers');
+  document.getElementById('engineersBody').innerHTML = d.items.map(e => `
+    <tr style="${e.is_active ? '' : 'opacity:0.5'}">
+      <td><b>${esc(e.full_name)}</b><div class="muted">@${esc(e.telegram_username)}</div></td>
+      <td class="mono">${e.telegram_user_id}</td>
+      <td>
+        <select onchange="patchEng(${e.id}, {role: this.value})">
+          <option value="PIC" ${e.role==='PIC'?'selected':''}>PIC</option>
+          <option value="LEAD" ${e.role==='LEAD'?'selected':''}>LEAD</option>
+        </select>
+      </td>
+      <td><b>${e.total_handled}</b> tiket</td>
+      <td><span class="st ${e.is_active ? 'st-CLOSED' : 'st-OPEN'}">${e.is_active ? 'Aktif' : 'Nonaktif'}</span></td>
+      <td>
+        <button class="btn btn-sm ${e.is_active ? 'btn-danger' : 'btn-ok'}" onclick="patchEng(${e.id}, {is_active: ${!e.is_active}})">
+          ${e.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+        </button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function addEngineer(ev) {
+  ev.preventDefault();
+  try {
+    await api('/api/engineers', {
+      method: 'POST',
+      body: JSON.stringify({
+        full_name: document.getElementById('engName').value,
+        telegram_user_id: Number(document.getElementById('engTgId').value),
+        telegram_username: document.getElementById('engUser').value,
+        site_code: document.getElementById('engSite').value,
+        role: document.getElementById('engRole').value,
+      })
+    });
+    ev.target.reset();
+    closeModal();
+    toast('PIC berhasil ditambahkan.');
+    refreshAll();
+  } catch (e) { toast(e.message); }
+}
+
+async function patchEng(id, payload) {
+  try {
+    await api(`/api/engineers/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+    toast('Data PIC diperbarui.');
+    refreshAll();
+  } catch (e) { toast(e.message); }
+}
+
+function resetAuditFilters() {
+  document.getElementById('fAuditSearch').value = '';
+  document.getElementById('fAuditSeverity').value = '';
+  document.getElementById('fAuditRole').value = '';
+  document.getElementById('fAuditAction').value = '';
+  document.getElementById('auditDateFrom').value = '';
+  document.getElementById('auditDateTo').value = '';
+  loadAuditLogs();
+}
+
+function closeAuditModal() {
+  document.getElementById('auditModal').classList.remove('open');
+  activeAuditItem = null;
+}
+
+function openAuditInspector(logId) {
+  const l = auditCache[logId];
+  if (!l) return;
+  activeAuditItem = l;
+  document.getElementById('amTitle').textContent = `Log Audit #${l.log_id} — ${l.action}`;
+  document.getElementById('amSub').textContent = `${fmtTimeSec(l.occurred_at)} WIB · ISO/IEC 27001:2022 A.8.15`;
+  document.getElementById('amBtnTicket').style.display = l.ticket_id ? 'inline-flex' : 'none';
+  document.getElementById('amMetaGrid').innerHTML = `
+    <div class="pir-meta-card"><div class="k">Severity</div><div class="v"><span class="sev sev-${esc(l.severity)}">${esc(l.severity)}</span></div><div class="s">Kategori: ${esc(l.category)}</div></div>
+    <div class="pir-meta-card"><div class="k">Aktor Role</div><div class="v">${esc(l.actor_role)}</div><div class="s mono">ID: ${l.actor_telegram_id || '0 (System/Web)'}</div></div>
+    <div class="pir-meta-card"><div class="k">Tiket Terkait</div><div class="v mono">${l.ticket_id ? '#' + esc(l.ticket_id) : '—'}</div><div class="s">${l.ticket_id ? 'Klik Buka Tiket di atas' : 'Non-tiket event'}</div></div>
+    <div class="pir-meta-card"><div class="k">Timestamp UTC</div><div class="v mono" style="font-size:11px">${esc(l.occurred_at)}</div><div class="s">Append-Only</div></div>
+  `;
+  document.getElementById('amJsonBody').textContent = JSON.stringify(l.metadata || {}, null, 2);
+  document.getElementById('auditModal').classList.add('open');
+}
+
+function openAuditLinkedTicket() {
+  if (!activeAuditItem || !activeAuditItem.ticket_id) return;
+  const tid = activeAuditItem.ticket_id;
+  closeAuditModal();
+  if (ticketCache[tid]) openReport(tid, 'rca');
+  else {
+    switchTab('tickets');
+    document.getElementById('fSearch').value = tid;
+    loadTickets();
+  }
+}
+
+function copyAuditJson() {
+  if (!activeAuditItem) return;
+  const raw = JSON.stringify(activeAuditItem, null, 2);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(raw).then(() => toast('Data JSON disalin ke clipboard.'));
+  } else {
+    toast('Clipboard tidak tersedia di browser ini.');
+  }
+}
+
+function renderMetadataChips(meta) {
+  if (!meta || typeof meta !== 'object') return '<span class="muted">-</span>';
+  const entries = Object.entries(meta);
+  if (!entries.length) return '<span class="muted">{}</span>';
+  return `<div class="kv-wrap">${entries.slice(0, 4).map(([k, v]) => {
+    const val = typeof v === 'object' ? JSON.stringify(v) : String(v);
+    return `<span class="kv-chip" title="${esc(k)}: ${esc(val)}"><b>${esc(k)}:</b> ${esc(val)}</span>`;
+  }).join('')}${entries.length > 4 ? `<span class="kv-chip">+${entries.length - 4}</span>` : ''}</div>`;
+}
+
+async function loadAuditLogs() {
+  const qs = new URLSearchParams();
+  const q = document.getElementById('fAuditSearch').value.trim();
+  const sev = document.getElementById('fAuditSeverity').value;
+  const role = document.getElementById('fAuditRole').value;
+  const act = document.getElementById('fAuditAction').value;
+  const df = document.getElementById('auditDateFrom').value;
+  const dt = document.getElementById('auditDateTo').value;
+  if (q) qs.set('q', q);
+  if (sev) qs.set('severity', sev);
+  if (role) qs.set('role', role);
+  if (act) qs.set('action', act);
+  if (df) qs.set('date_from', df);
+  if (dt) qs.set('date_to', dt);
+
+  document.getElementById('btnResetAuditFilter').style.display = (q || sev || role || act || df || dt) ? 'inline-flex' : 'none';
+  document.getElementById('btnAuditCsv').href = '/api/audit-logs/export.csv' + (qs.toString() ? ('?' + qs.toString()) : '');
+
+  const d = await api('/api/audit-logs' + (qs.toString() ? ('?' + qs.toString()) : ''));
+  const items = d.items || [];
+  const s = d.summary || { total: items.length, security_alerts: 0, warn_count: 0, ticket_ops: 0, rbac_changes: 0 };
+  auditCache = {};
+
+  document.getElementById('auditCountChip').textContent = `${s.total} log`;
+  document.getElementById('auditSummaryStrip').innerHTML = `
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Total Log Audit</span><span class="kpi-meta">ISO A.8.15</span></div>
+      <div class="kpi-val">${s.total}</div>
+      <div class="kpi-sub">Pencatatan read-only permanen</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Peringatan Keamanan &amp; SLA</span><span class="kpi-meta ${s.security_alerts > 0 ? 'bad' : 'good'}">${s.security_alerts > 0 ? 'Perlu cek' : 'Normal'}</span></div>
+      <div class="kpi-val" style="${s.security_alerts > 0 ? 'color:var(--red)' : ''}">${s.security_alerts}</div>
+      <div class="kpi-sub">Akses ditolak / SLA terlewati</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Peringatan Kebijakan</span><span class="kpi-meta ${s.warn_count > 0 ? 'warn' : ''}">WARN</span></div>
+      <div class="kpi-val">${s.warn_count}</div>
+      <div class="kpi-sub">Batas tiket / PIC sibuk / Follow-Up</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Operasional &amp; RBAC</span><span class="kpi-meta">${s.rbac_changes} RBAC</span></div>
+      <div class="kpi-val">${s.ticket_ops}</div>
+      <div class="kpi-sub">Aktivitas tiket &amp; manajemen PIC</div>
+    </div>
+  `;
+
+  const body = document.getElementById('auditBody');
+  if (!items.length) {
+    body.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:28px">Tidak ada event audit yang sesuai filter.</td></tr>';
+    return;
+  }
+
+  body.innerHTML = items.map(l => {
+    auditCache[l.log_id] = l;
+    return `
+      <tr style="cursor:pointer" onclick="openAuditInspector(${l.log_id})">
+        <td>
+          <div class="mono"><b>#${l.log_id}</b></div>
+          <div class="muted">${fmtTimeSec(l.occurred_at)}</div>
+        </td>
+        <td><span class="sev sev-${esc(l.severity)}">${esc(l.severity)}</span></td>
+        <td>
+          <span class="cat-pill">${esc(l.actor_role)}</span>
+          <div class="muted mono" style="margin-top:3px">${l.actor_telegram_id || 'SYSTEM'}</div>
+        </td>
+        <td>
+          <div class="mono"><b>${esc(l.action)}</b></div>
+          <div class="muted">${esc(l.category)}</div>
+        </td>
+        <td class="mono">${l.ticket_id ? `<span style="color:var(--accent);font-weight:600">#${esc(l.ticket_id)}</span>` : '<span class="muted">—</span>'}</td>
+        <td>${renderMetadataChips(l.metadata)}</td>
+        <td onclick="event.stopPropagation()"><button class="btn btn-secondary btn-sm" onclick="openAuditInspector(${l.log_id})">Detail</button></td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function loadTabData(name) {
+  if (name === 'dashboard') loadAnalytics();
+  else if (name === 'tickets') loadTickets();
+  else if (name === 'chats') {
+    loadRelaySessions();
+    if (activeChatTicketId) selectRelaySession(activeChatTicketId);
+  } else if (name === 'kb') loadKb();
+  else if (name === 'engineers') {
+    loadRequests();
+    loadEngineers();
+  } else if (name === 'audit') loadAuditLogs();
+}
+
+function refreshAll() {
+  loadOverview();
+  loadTabData(activeTab);
+}
+
+refreshAll();
+setInterval(() => {
+  loadOverview();
+  if (activeTab === 'dashboard') loadAnalytics();
+  else if (activeTab === 'chats' && activeChatTicketId) selectRelaySession(activeChatTicketId);
+}, 25000);
+</script>
+</body>
+</html>

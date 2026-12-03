@@ -1,0 +1,179 @@
+{
+  "name": "02 - Network IT Support SLA Escalation & Idle Reminder Monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "node-sla-cron",
+      "name": "Every 5 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -220,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH breached AS (\n  UPDATE tickets t\n  SET status = 'ESCALATED'\n  WHERE t.status = 'OPEN'\n    AND NOW() > t.sla_deadline\n  RETURNING t.ticket_id, t.site_code, t.category, t.description, t.created_at\n), logged AS (\n  INSERT INTO audit_logs (actor_telegram_id, actor_role, action, ticket_id, metadata)\n  SELECT 0, 'SYSTEM', 'SLA_BREACHED', ticket_id, jsonb_build_object('site_code', site_code)\n  FROM breached\n)\nSELECT b.*, s.site_name,\n       (SELECT value FROM bot_config WHERE key = 'engineer_group_id') AS engineer_group_id,\n       COALESCE((SELECT value FROM bot_config WHERE key = 'sla_claim_minutes'), '10') AS sla_claim_minutes\nFROM breached b\nJOIN sites s ON s.site_code = b.site_code\nORDER BY b.created_at ASC;"
+      },
+      "id": "node-sla-check",
+      "name": "Find & Escalate Breached Tickets",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        40,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json).filter(r => r && r.ticket_id);\nif (!rows.length) return [];\n\nconst esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst grpId = rows[0].engineer_group_id;\nconst slaMin = rows[0].sla_claim_minutes || '10';\n\nif (rows.length <= 3) {\n  return rows.map(r => ({\n    json: {\n      mode: 'SINGLE',\n      engineer_group_id: grpId,\n      ticket_id: r.ticket_id,\n      text: `⚠️ <b>SLA ESCALATION — TIKET #${esc(r.ticket_id)}</b>\\n\\nTiket ini melewati batas waktu respon (<b>${esc(slaMin)} menit</b>) dan belum diambil!\\n• <b>Kategori:</b> ${esc(r.category)}\\n• <b>Keluhan:</b> ${esc(r.description)}\\n\\nMohon segera diambil oleh PIC yang tersedia atau <b>Lead</b>.`\n    }\n  }));\n}\n\nconst lines = [\n  `🚨 <b>ESKALASI SLA MASSAL (${rows.length} TIKET BREACH)</b>`,\n  `<i>Melewati batas respon ${esc(slaMin)} menit secara bersamaan:</i>\\n`\n];\nfor (const r of rows.slice(0, 15)) {\n  const desc = String(r.description || '').slice(0, 70);\n  lines.push(`• <b>#${esc(r.ticket_id)}</b> [${esc(r.category)}] — ${esc(desc)}`);\n}\nif (rows.length > 15) {\n  lines.push(`<i>...dan ${rows.length - 15} tiket lainnya (cek Dashboard Operations Console).</i>`);\n}\nlines.push('\\nMohon <b>Lead</b> &amp; seluruh PIC aktif segera mengambil tiket antrean di atas.');\n\nreturn [{\n  json: {\n    mode: 'BATCH',\n    engineer_group_id: grpId,\n    ticket_id: rows[0].ticket_id,\n    text: lines.join('\\n')\n  }\n}];"
+      },
+      "id": "node-sla-batch",
+      "name": "Batch SLA Alerts (Anti-Flood)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        280,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.engineer_group_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.mode === 'BATCH' ? '🚨 Ambil Tiket Terlama (#' + $json.ticket_id + ')' : '🚨 Ambil Tiket Eskalasi' }}",
+                    "additionalFields": {
+                      "callback_data": "=claim|{{ $json.ticket_id }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "id": "node-sla-alert",
+      "name": "Send Escalation Alert to Group",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        540,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM fn_find_idle_customers(30);"
+      },
+      "id": "node-find-idle",
+      "name": "Find Idle Customers (30m)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        40,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.out_customer_chat_id }}",
+        "text": "=🔔 <b>Pengingat Sesi Chat — Tiket #{{ $json.out_ticket_id }}</b>\n\nHalo <b>{{ String($json.out_customer_name || 'Pelapor').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}</b>, PIC kami masih menunggu tanggapan Anda pada sesi Live Chat.\n\nSilakan langsung membalas di chat ini bila kendala masih berlangsung, atau informasikan jika koneksi Anda sudah normal.",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "id": "node-remind-idle",
+      "name": "Send Idle Reminder to Customer",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        300,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "Every 5 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Find & Escalate Breached Tickets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Find Idle Customers (30m)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find & Escalate Breached Tickets": {
+      "main": [
+        [
+          {
+            "node": "Batch SLA Alerts (Anti-Flood)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Batch SLA Alerts (Anti-Flood)": {
+      "main": [
+        [
+          {
+            "node": "Send Escalation Alert to Group",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Idle Customers (30m)": {
+      "main": [
+        [
+          {
+            "node": "Send Idle Reminder to Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  }
+}

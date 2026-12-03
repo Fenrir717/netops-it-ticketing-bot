@@ -1,0 +1,153 @@
+# ==============================================================================
+# Enterprise Network IT Support Ticketing Stack (3 Containers · Zero-Webhook Mode)
+# Local Docker Desktop & Proxmox VE Production Ready (1:1 Lift-and-Shift)
+#
+# ISO/IEC 27001:2022 Controls:
+#   - A.8.20 Network Security : ZERO Inbound Port (Outbound Long Polling only);
+#                               Postgres, n8n UI, & Admin Console bound strictly
+#                               to 127.0.0.1 (localhost / VPN internal only).
+#   - A.5.17 Auth Information : Secrets injected via .env; N8N_ENCRYPTION_KEY fixed.
+#   - A.8.15 Logging          : Separate netops_ticketing DB with append-only audit_logs.
+# ==============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: netops-ticketing-postgres
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Jakarta}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-n8n_meta}
+      NETOPS_DB_NAME: ${NETOPS_DB_NAME:-netops_ticketing}
+      NETOPS_DB_USER: ${NETOPS_DB_USER:-netops_bot}
+      NETOPS_DB_PASSWORD: ${NETOPS_DB_PASSWORD}
+      TELEGRAM_ENGINEER_GROUP_ID: ${TELEGRAM_ENGINEER_GROUP_ID}
+      SLA_CLAIM_MINUTES: ${SLA_CLAIM_MINUTES:-10}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/01-init-db.sh:/docker-entrypoint-initdb.d/01-init-db.sh:ro
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql.tmpl:ro
+      - ./db/02-onboarding-and-admin.sql:/docker-entrypoint-initdb.d/02-onboarding-and-admin.sql.tmpl:ro
+      - ./db/03-simple-flow-and-rating.sql:/docker-entrypoint-initdb.d/03-simple-flow-and-rating.sql.tmpl:ro
+      - ./db/04-pic-incident-report.sql:/docker-entrypoint-initdb.d/04-pic-incident-report.sql.tmpl:ro
+      - ./db/05-simplify-roles-pic-lead.sql:/docker-entrypoint-initdb.d/05-simplify-roles-pic-lead.sql.tmpl:ro
+      - ./db/06-status-and-followup.sql:/docker-entrypoint-initdb.d/06-status-and-followup.sql.tmpl:ro
+      - ./db/07-single-active-ticket.sql:/docker-entrypoint-initdb.d/07-single-active-ticket.sql.tmpl:ro
+      - ./db/08-relay-chat.sql:/docker-entrypoint-initdb.d/08-relay-chat.sql.tmpl:ro
+      - ./db/09-scale-concurrency-hardening.sql:/docker-entrypoint-initdb.d/09-scale-concurrency-hardening.sql.tmpl:ro
+      - ./db/10-smart-intent-queue-notes.sql:/docker-entrypoint-initdb.d/10-smart-intent-queue-notes.sql.tmpl:ro
+      - ./db/11-itil-pending-kb-repeat.sql:/docker-entrypoint-initdb.d/11-itil-pending-kb-repeat.sql.tmpl:ro
+    ports:
+      - "127.0.0.1:5432:5432"
+    mem_limit: 512m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - netops_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB:-n8n_meta}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.48.7
+    container_name: netops-ticketing-n8n
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Asia/Jakarta}
+      GENERIC_TIMEZONE: ${TZ:-Asia/Jakarta}
+
+      # Database backend (wajib PostgreSQL, bukan SQLite)
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: ${POSTGRES_DB:-n8n_meta}
+      DB_POSTGRESDB_USER: ${POSTGRES_USER}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD}
+
+      # Internal-Only Webhook URL (hanya menerima forward lokal dari Long Poller)
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      WEBHOOK_URL: http://n8n:5678/
+      N8N_HOST: localhost
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+
+      # Hardening & Privasi (matikan telemetry keluar)
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_SECURE_COOKIE: "false" # Ubah ke "true" jika UI internal dipasangi HTTPS
+
+      # Data Retention & Pruning (ISO 27001 A.5.34 / A.8.15 — anti-bloat saat high traffic)
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: ${EXECUTIONS_DATA_MAX_AGE:-72}
+      EXECUTIONS_DATA_PRUNE_MAX_COUNT: ${EXECUTIONS_DATA_PRUNE_MAX_COUNT:-2000}
+      EXECUTIONS_DATA_SAVE_ON_ERROR: all
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: all
+    ports:
+      - "127.0.0.1:5678:5678"
+    mem_limit: 1024m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./workflows:/home/node/workflows:ro
+    networks:
+      - netops_internal
+
+  # Internal Admin Console (~40MB RAM, Air-Gap Ready) + Built-in Outbound Telegram Long Poller
+  admin-panel:
+    build: ./admin-panel
+    container_name: netops-ticketing-admin
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      n8n:
+        condition: service_started
+    environment:
+      TZ: ${TZ:-Asia/Jakarta}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${NETOPS_DB_NAME:-netops_ticketing}
+      DB_USER: ${NETOPS_DB_USER:-netops_bot}
+      DB_PASS: ${NETOPS_DB_PASSWORD}
+      ADMIN_PANEL_USER: ${ADMIN_PANEL_USER:-admin}
+      ADMIN_PANEL_PASSWORD: ${ADMIN_PANEL_PASSWORD}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      N8N_INTERNAL_WEBHOOK_URL: http://n8n:5678/webhook/netops-ticketing-internal-hook
+      EVIDENCE_CACHE_DIR: /app/evidence
+    volumes:
+      - evidence_data:/app/evidence
+    ports:
+      - "127.0.0.1:3000:3000"
+    mem_limit: 384m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - netops_internal
+
+volumes:
+  postgres_data:
+  n8n_data:
+  evidence_data:
+
+networks:
+  netops_internal:
+    driver: bridge

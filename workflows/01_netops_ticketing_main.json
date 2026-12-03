@@ -1,0 +1,1553 @@
+{
+  "name": "01 - Network IT Support Ticketing (2-Way Relay Chat + PIC RCA + Status + Rating)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "netops-ticketing-internal-hook",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "node-internal-trigger",
+      "name": "Internal Poller Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-660, 300],
+      "webhookId": "netops-ticketing-internal-hook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst body = raw.body || raw;\nconst esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\n// 1. Callback Query (klik tombol Inline Keyboard)\nif (body.callback_query) {\n  const cq = body.callback_query;\n  const data = cq.data || '';\n  const parts = data.split('|');\n  const action = parts[0] || '';\n  const fromName = [cq.from?.first_name, cq.from?.last_name].filter(Boolean).join(' ') || 'User';\n  const fromUser = cq.from?.username || '';\n  return [{\n    json: {\n      route: `cb_${action}`,\n      callback_id: cq.id,\n      callback_data: data,\n      arg1: parts[1] || '',\n      arg2: parts[2] || '',\n      chat_id: cq.message?.chat?.id,\n      chat_type: cq.message?.chat?.type,\n      message_id: cq.message?.message_id,\n      from_id: cq.from?.id,\n      from_username: fromUser,\n      from_name: fromName,\n      safe_username: esc(fromUser),\n      safe_name: esc(fromName)\n    }\n  }];\n}\n\n// 2. Pesan Private (Teks, Foto, atau Dokumen/File)\nif (body.message) {\n  const msg = body.message;\n  const chatType = msg.chat?.type || '';\n  if (chatType !== 'private') {\n    return [{ json: { route: 'ignore' } }];\n  }\n\n  const photoArr = Array.isArray(msg.photo) ? msg.photo : [];\n  let msgType = 'TEXT';\n  let fileId = '';\n  let photoFileId = '';\n  let fileName = '';\n\n  if (photoArr.length > 0) {\n    msgType = 'PHOTO';\n    fileId = photoArr[photoArr.length - 1].file_id;\n    photoFileId = fileId;\n  } else if (msg.document) {\n    msgType = 'DOCUMENT';\n    fileId = msg.document.file_id || '';\n    fileName = msg.document.file_name || 'dokumen';\n    if ((msg.document.mime_type || '').startsWith('image/')) {\n      photoFileId = fileId;\n    }\n  }\n\n  const text = (msg.text || msg.caption || '').trim();\n  if (!text && !fileId) {\n    if (msg.voice || msg.video || msg.video_note || msg.sticker || msg.audio || msg.location || msg.contact || msg.animation) {\n      return [{ json: { route: 'unsupported_media', chat_id: msg.chat.id, from_id: msg.from?.id } }];\n    }\n    return [{ json: { route: 'ignore' } }];\n  }\n\n  const lower = text.toLowerCase();\n  const fromName = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ') || 'Pelapor';\n  const safeName = esc(fromName);\n  const fromUser = msg.from?.username || '';\n\n  if (msgType === 'TEXT' && lower === '/batal') {\n    return [{ json: { route: 'cmd_batal', chat_id: msg.chat.id, from_id: msg.from?.id, from_username: fromUser, from_name: fromName, safe_username: esc(fromUser), safe_name: safeName } }];\n  }\n  if (msgType === 'TEXT' && lower === '/selesai') {\n    return [{ json: { route: 'cmd_selesai', chat_id: msg.chat.id, from_id: msg.from?.id, from_username: fromUser, from_name: fromName, safe_username: esc(fromUser), safe_name: safeName } }];\n  }\n  if (msgType === 'TEXT' && lower === '/pending') {\n    return [{ json: { route: 'cmd_pending', arg1: '', chat_id: msg.chat.id, from_id: msg.from?.id, from_username: fromUser, from_name: fromName, safe_username: esc(fromUser), safe_name: safeName } }];\n  }\n  if (msgType === 'TEXT' && (lower === '/cari' || lower.startsWith('/cari '))) {\n    return [{ json: { route: 'cmd_cari', search_query: text.slice(5).trim(), chat_id: msg.chat.id, from_id: msg.from?.id, from_username: fromUser, from_name: fromName, safe_username: esc(fromUser), safe_name: safeName } }];\n  }\n  if (msgType === 'TEXT' && lower === '/daftar') {\n    return [{ json: { route: 'cmd_daftar', chat_id: msg.chat.id, from_id: msg.from?.id, from_username: fromUser, from_name: fromName, safe_username: esc(fromUser), safe_name: safeName } }];\n  }\n  const statusRe = /^(\\/status|\\/tiket|(cek\\s+)?(status|tiket|progress|progres|perkembangan)(\\s+(tiket|aduan|laporan))?|follow\\s*up)[!?.\\s]*$/i;\n  if (msgType === 'TEXT' && statusRe.test(lower)) {\n    return [{ json: { route: 'cmd_status', chat_id: msg.chat.id, from_id: msg.from?.id, from_username: fromUser, from_name: fromName, safe_username: esc(fromUser), safe_name: safeName } }];\n  }\n  if (msgType === 'TEXT' && (lower === '/start' || lower === '/aduan' || lower === '/help')) {\n    return [{ json: { route: 'cmd_greeting', chat_id: msg.chat.id, from_id: msg.from?.id, from_username: fromUser, from_name: fromName, safe_username: esc(fromUser), safe_name: safeName } }];\n  }\n\n  // --- MOMEN 1: Data-Driven Intent Rules (Sapaan, Panduan, Anti-Tiket Palsu) ---\n  const issueWordRe = /(mati|putus|lemot|lambat|error|gagal|down|tidak\\s+bisa|gabisa|ga\\s+bisa|kendala|gangguan|trouble|rusak|timeout|no\\s+internet|disconnect|limited|unidentified|ping|los|merah)/i;\n  const hasIssueSignal = issueWordRe.test(lower);\n\n  const GREETING_RULES = [\n    {\n      id: 'POLICY_PASS',\n      test: () => /(password|pass|sandi|pw)\\s*(wi-?fi|ssid|jaringan|vpn)/i.test(lower) && !hasIssueSignal,\n      reply: () => `🔒 Halo <b>${safeName}</b>, sesuai kebijakan keamanan informasi, password atau kredensial tidak dibagikan melalui bot.\\n\\nJika Anda mengalami kendala koneksi WiFi atau VPN, silakan tulis keluhan beserta lokasi Anda di sini.`\n    },\n    {\n      id: 'REGISTER_HINT',\n      test: () => /(cara\\s+)?daftar\\s*(pic|tim|support|engineer)/i.test(lower) && !hasIssueSignal,\n      reply: () => `Untuk mendaftar sebagai PIC <b>Network IT Support</b>, silakan ketik perintah <code>/daftar</code> dan pilih area penempatan Anda.`\n    },\n    {\n      id: 'HELP_GUIDE',\n      test: () => /(cara\\s+(lapor|pakai|buat\\s+tiket)|panduan|bantuan|\\bmenu\\b|bingung)/i.test(lower) && !hasIssueSignal,\n      reply: () => `📋 <b>Panduan Layanan Network IT Support</b>\\n\\n1. Langsung ketik kendala jaringan &amp; lokasi Anda dalam 1 pesan.\\n2. Tiket otomatis masuk antrean tim PIC.\\n3. Setelah diambil PIC, sesi <b>Live Chat</b> aktif langsung di chat bot ini.\\n\\nKetik <code>/status</code> kapan saja untuk memantau tiket atau mengirim follow up.`\n    },\n    {\n      id: 'THANKS_CLOSE',\n      test: () => /(terima\\s*kasih|makasih|makasi|thanks|thx|oke\\s+siap|siap\\s+min|mantap|sudah\\s+(normal|aman|bisa|beres|jalan)|udah\\s+(normal|aman|bisa|beres|jalan))/i.test(lower) && !hasIssueSignal,\n      reply: () => `Sama-sama, <b>${safeName}</b>. Senang dapat membantu.\\nJika di kemudian hari ada kendala jaringan lagi, silakan langsung sampaikan di chat ini.`\n    },\n    {\n      id: 'SALAM_ISLAM',\n      test: () => /^ass?alam/i.test(lower) && lower.length < 40 && !hasIssueSignal,\n      reply: () => `Waalaikumsalam <b>${safeName}</b>.\\nAda kendala jaringan yang dapat tim <b>Network IT Support</b> bantu?\\n\\nSilakan langsung sampaikan keluhan &amp; lokasi Anda dalam 1 pesan.\\nKetik <code>/status</code> untuk cek tiket Anda.`\n    },\n    {\n      id: 'SALAM_WAKTU',\n      test: () => /^(selamat\\s+)?(pagi|siang|sore|malam)\\b/i.test(lower) && lower.length < 35 && !hasIssueSignal,\n      reply: () => {\n        const m = lower.match(/(pagi|siang|sore|malam)/i);\n        const w = m ? m[1].toLowerCase() : 'siang';\n        return `Selamat ${w}, <b>${safeName}</b>.\\nAda kendala jaringan yang dapat tim <b>Network IT Support</b> bantu?\\n\\nSilakan langsung sampaikan keluhan &amp; lokasi Anda dalam 1 pesan.\\nKetik <code>/status</code> untuk cek perkembangan tiket Anda.`;\n      }\n    }\n  ];\n\n  const shortGreetRe = /^(halo+|hallo+|hai+|hi+|hey+|hello+|p+|ping|permisi|punten|min|admin|bot|tes+|test+|tolong|bantu|halo\\s+min|hai\\s+min)[!?.\\s]*$/i;\n  let isGreeting = false;\n  let smartGreetingReply = `Halo <b>${safeName}</b>! 👋\\nAda kendala jaringan yang dapat tim <b>Network IT Support</b> bantu?\\n\\nSilakan langsung sampaikan kendala &amp; lokasi Anda dalam 1 pesan.\\n<i>Contoh: WiFi ruang meeting lantai 2 mati sejak jam 10.</i>\\n\\nKetik <code>/status</code> untuk memantau perkembangan tiket Anda.`;\n\n  if (msgType === 'TEXT') {\n    const matchedRule = GREETING_RULES.find(r => r.test());\n    if (matchedRule) {\n      isGreeting = true;\n      smartGreetingReply = matchedRule.reply();\n    } else if (shortGreetRe.test(lower) || lower.length < 10) {\n      isGreeting = true;\n    }\n  }\n\n  // --- MOMEN 2: Weighted Playbooks (Kategori + First-Aid Checklist + Prioritas Area) ---\n  const PLAYBOOKS = [\n    {\n      category: 'WiFi',\n      phrases: ['no internet', 'putus-putus', 'putus putus', 'access point', 'tidak bisa konek', 'gabisa konek', 'ga bisa konek'],\n      words: ['wifi', 'wi-fi', 'wireless', 'ssid', 'ap', 'sinyal', 'connect', 'konek', 'mental'],\n      tip: '💡 <b>Langkah awal sambil menunggu PIC:</b>\\n1. Matikan lalu nyalakan ulang WiFi perangkat Anda.\\n2. Coba <i>Forget</i> lalu sambungkan ulang ke SSID kantor.\\n3. Siapkan info nama SSID &amp; lantai/ruangan agar PIC lebih cepat mengecek Access Point terkait.'\n    },\n    {\n      category: 'VPN',\n      phrases: ['gagal connect', 'vpn putus', 'vpn error', 'vpn timeout'],\n      words: ['vpn', 'wireguard', 'openvpn', 'forticlient', 'tunnel', 'remote', 'wfh'],\n      tip: '💡 <b>Langkah awal sambil menunggu PIC:</b>\\n1. Pastikan koneksi internet utama Anda stabil.\\n2. Coba <i>disconnect</i> lalu hubungkan ulang aplikasi VPN.\\n3. Jika muncul pesan error, siapkan screenshot-nya untuk dikirim saat sesi Live Chat aktif.'\n    },\n    {\n      category: 'LAN / Switch',\n      phrases: ['kabel lan', 'unidentified network', 'port lan', 'lampu mati'],\n      words: ['lan', 'kabel', 'rj45', 'switch', 'port', 'router', 'routing', 'dhcp', 'limited', 'ip'],\n      tip: '💡 <b>Langkah awal sambil menunggu PIC:</b>\\n1. Cek apakah lampu indikator port LAN pada perangkat/wall-jack menyala.\\n2. Coba cabut dan pasang ulang kabel LAN dengan rapat.\\n3. Catat nomor port/meja Anda untuk mempercepat pengecekan switch.'\n    },\n    {\n      category: 'Internet',\n      phrases: ['tidak bisa buka', 'gabisa buka', 'ga bisa buka', 'internet mati', 'jaringan lemot', 'mati total'],\n      words: ['internet', 'jaringan', 'dns', 'lemot', 'lambat', 'putus', 'down', 'mati', 'ping', 'timeout', 'loading'],\n      tip: '💡 <b>Langkah awal sambil menunggu PIC:</b>\\nMohon amati apakah kendala terjadi pada semua situs/aplikasi atau hanya layanan tertentu saja, agar PIC dapat langsung memfokuskan diagnosa.'\n    }\n  ];\n\n  let detectedCategory = 'Network Support';\n  let firstAidTip = '💡 <i>Sambil menunggu PIC, Anda dapat menyiapkan detail lokasi/ruangan atau screenshot error agar penanganan lebih cepat.</i>';\n  let bestScore = 0;\n  for (const pb of PLAYBOOKS) {\n    let score = 0;\n    for (const ph of pb.phrases) { if (lower.includes(ph)) score += 3; }\n    for (const w of pb.words) {\n      const re = new RegExp(`\\\\b${w.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}\\\\b`, 'i');\n      if (re.test(lower)) score += 1;\n    }\n    if (score > bestScore) {\n      bestScore = score;\n      detectedCategory = pb.category;\n      firstAidTip = pb.tip;\n    }\n  }\n\n  const isMassOutage = /(satu\\s+(ruang|ruangan|lantai|divisi|kantor)|selantai|seruangan|semua\\s+(user|orang|komputer|laptop|mati|putus|down)|banyak\\s+yang\\s+(kena|putus|mati|lemot)|mati\\s+total|urgent|darurat|sedang\\s+meeting)/i.test(lower);\n\n  let detectedSite = 'GENERAL';\n  if (/imogiri|quarter|sewon|bantul/i.test(lower)) detectedSite = 'YOG-PQ';\n  else if (/sleman|\\bch\\b/i.test(lower)) detectedSite = 'YOG-CH';\n  else if (/jakarta|cibis|cilandak|\\bhq\\b|pusat/i.test(lower)) detectedSite = 'JKT-HQ';\n\n  // --- MOMEN 3: Smart Waiting Queue Intent ---\n  let queueIntent = 'ADD_NOTE';\n  if (msgType === 'TEXT') {\n    if (/(sudah\\s+(bisa|normal|aman|konek|connect|jalan|beres)|udah\\s+(bisa|normal|aman|konek|connect|jalan|beres)|gak\\s+jadi|ga\\s+jadi|tidak\\s+jadi|batal|cancel)/i.test(lower)) {\n      queueIntent = 'SELF_RESOLVE';\n    } else if (/^(halo+|hai+|p+|min|admin|lama|kapan|berapa\\s+menit|belum\\s+diambil|cepet|cepat|urgent|buruan)[!?.\\s]*$/i.test(lower) || lower.length < 12) {\n      queueIntent = 'ASK_ETA';\n    }\n  }\n\n  return [{\n    json: {\n      route: 'private_text',\n      msg_type: msgType,\n      is_greeting: isGreeting,\n      smart_greeting_reply: smartGreetingReply,\n      first_aid_tip: firstAidTip,\n      is_mass_outage: isMassOutage,\n      queue_intent: queueIntent,\n      file_id: fileId,\n      photo_file_id: photoFileId,\n      file_name: fileName,\n      safe_file_name: esc(fileName),\n      detected_site: detectedSite,\n      detected_category: detectedCategory,\n      chat_id: msg.chat.id,\n      from_id: msg.from?.id,\n      from_username: fromUser,\n      from_name: fromName,\n      safe_username: esc(fromUser),\n      safe_name: safeName,\n      text,\n      safe_text: esc(text)\n    }\n  }];\n}\n\nreturn [{ json: { route: 'ignore' } }];"
+      },
+      "id": "node-parse-event",
+      "name": "Parse Telegram Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-420, 300]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cmd_greeting", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Greeting (/start)"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cmd_batal", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Batal Sesi (/batal)"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "private_text", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Chat / Foto Masuk"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cb_claim", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "PIC Claim"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cb_resolve", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Start PIC Report"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cb_rate", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "User Rate Tim (1-5)"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cmd_daftar", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Daftar PIC"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cb_regsite", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Submit Daftar Site"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cb_regapp", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Lead Approve"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cb_regrej", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Lead Reject"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cmd_status", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Cek Status Tiket"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cb_followup", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Follow Up PIC"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cmd_selesai", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Selesai Tiket (/selesai)"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "unsupported_media", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Media Tidak Didukung"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cb_cancelopen", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Batal Tiket Antrean"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cmd_pending", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Pending User (/pending)"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cb_pending", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Pending User (Tombol)"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "cmd_cari", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Cari KB (/cari)"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-router",
+      "name": "Route Event",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [-160, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO user_sessions (chat_id, step, payload, updated_at) VALUES ($1, 'IDLE', '{}'::jsonb, NOW()) ON CONFLICT (chat_id) DO UPDATE SET step = 'IDLE', payload = '{}'::jsonb, updated_at = NOW();",
+        "options": { "queryReplacement": "={{ [$json.chat_id] }}" }
+      },
+      "id": "node-reset-on-start",
+      "name": "Reset Session on Start",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [180, -280]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "text": "=Halo <b>{{ $('Parse Telegram Event').item.json.safe_name }}</b>! 👋\nSelamat datang di <b>Network IT Support</b>.\n\nAda kendala jaringan apa yang bisa kami bantu?\nSilakan langsung ketik keluhan &amp; lokasi Anda dalam 1 pesan.\n\n• Ketik <code>/status</code> untuk cek perkembangan tiket &amp; follow up PIC.\n<i>(Jangan pernah mengirimkan password atau kredensial rahasia melalui chat ini.)</i>",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-send-greeting",
+      "name": "Send Friendly Greeting",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [420, -280]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE user_sessions SET step = 'IDLE', payload = '{}'::jsonb, updated_at = NOW() WHERE chat_id = $1;",
+        "options": { "queryReplacement": "={{ [$json.chat_id] }}" }
+      },
+      "id": "node-cancel-session",
+      "name": "Cancel Active Session",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [180, -120]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "text": "=Sesi pengisian laporan RCA dibatalkan. Jika Anda masih menangani tiket aktif, Relay Chat tetap berjalan dan Anda dapat mengetik <code>/selesai</code> atau klik tombol <b>Selesaikan Tiket</b> kapan saja.",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-confirm-cancel",
+      "name": "Confirm Cancelled",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [420, -120]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM fn_route_private_message($1, $2, $3, $4, $5, $6);",
+        "options": { "queryReplacement": "={{ [$json.chat_id, $json.from_name, $json.msg_type, $json.text, $json.file_id, $json.file_name] }}" }
+      },
+      "id": "node-check-text-mode",
+      "name": "Check User Session",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [180, 120]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route_mode }}", "rightValue": "PIC_REPORT", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "PIC Isi Laporan RCA"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route_mode }}", "rightValue": "FEEDBACK", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Simpan Feedback"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route_mode }}", "rightValue": "RELAY", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "2-Way Relay Chat"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.route_mode }}", "rightValue": "WAITING_QUEUE", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Sedang Antre PIC"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $('Parse Telegram Event').item.json.is_greeting }}", "rightValue": true, "operator": { "type": "boolean", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Sapaan Singkat"
+            }
+          ]
+        },
+        "options": { "fallbackOutput": "extra", "renameFallbackOutput": "Langsung Buat Tiket" }
+      },
+      "id": "node-text-router",
+      "name": "Classify Incoming Chat",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [420, 120]
+    },
+    {
+      "parameters": {
+        "jsCode": "const route = $('Check User Session').item.json;\nconst ev = $('Parse Telegram Event').item.json;\nconst esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nconst tid = esc(route.out_ticket_id || '');\nconst isPic = route.out_sender_role === 'PIC';\nconst selfTag = route.out_is_self_test ? ' · Mode Uji' : '';\n\nconst header = isPic\n  ? `👨‍🔧 <b>Network IT Support</b> <i>(#${tid}${selfTag})</i>`\n  : `👤 <b>Pelapor (${esc(route.out_sender_name || ev.from_name)})</b> · <code>#${tid}</code>`;\n\nconst safeBody = esc(ev.text || '');\nconst htmlText = safeBody ? `${header}\\n\\n${safeBody}` : header;\nlet htmlCaption = htmlText;\nif (ev.msg_type === 'DOCUMENT' && ev.file_name && !safeBody) {\n  htmlCaption = `${header}\\n📎 <code>${esc(ev.file_name)}</code>`;\n}\nif (htmlCaption.length > 1000) {\n  htmlCaption = htmlCaption.slice(0, 997) + '...';\n}\n\nreturn [{\n  json: {\n    target_chat_id: route.out_target_chat_id,\n    msg_type: ev.msg_type || 'TEXT',\n    file_id: ev.file_id || '',\n    html_text: htmlText,\n    html_caption: htmlCaption\n  }\n}];"
+      },
+      "id": "node-format-relay",
+      "name": "Format Relay Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 100]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.msg_type }}", "rightValue": "PHOTO", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Foto"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.msg_type }}", "rightValue": "DOCUMENT", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Dokumen"
+            }
+          ]
+        },
+        "options": { "fallbackOutput": "extra", "renameFallbackOutput": "Teks" }
+      },
+      "id": "node-switch-relay-media",
+      "name": "Switch Relay Media",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [920, 100]
+    },
+    {
+      "parameters": {
+        "operation": "sendPhoto",
+        "chatId": "={{ $json.target_chat_id }}",
+        "file": "={{ $json.file_id }}",
+        "additionalFields": { "caption": "={{ $json.html_caption }}", "parse_mode": "HTML" }
+      },
+      "id": "node-relay-photo",
+      "name": "Relay Photo Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [1180, 20]
+    },
+    {
+      "parameters": {
+        "operation": "sendDocument",
+        "chatId": "={{ $json.target_chat_id }}",
+        "file": "={{ $json.file_id }}",
+        "additionalFields": { "caption": "={{ $json.html_caption }}", "parse_mode": "HTML" }
+      },
+      "id": "node-relay-document",
+      "name": "Relay Document Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [1180, 120]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.target_chat_id }}",
+        "text": "={{ $json.html_text }}",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-relay-text",
+      "name": "Relay Text Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [1180, 220]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM fn_advance_pic_report($1, $2, $3);",
+        "options": { "queryReplacement": "={{ [$('Parse Telegram Event').item.json.chat_id, $('Parse Telegram Event').item.json.text, $('Parse Telegram Event').item.json.photo_file_id] }}" }
+      },
+      "id": "node-pic-advance",
+      "name": "DB Advance PIC Report",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [700, -160]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "text": "={{ $json.reply_text }}",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-pic-reply",
+      "name": "Reply PIC Report Step",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [940, -160]
+    },
+    {
+      "parameters": {
+        "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $('DB Advance PIC Report').item.json.next_action }}", "rightValue": "COMPLETED", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+        "options": {}
+      },
+      "id": "node-if-report-done",
+      "name": "If Report Completed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1160, -160]
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('DB Advance PIC Report').item.json.out_group_chat_id }}",
+        "messageId": "={{ $('DB Advance PIC Report').item.json.out_group_message_id }}",
+        "text": "=✅ <b>TIKET #{{ $('DB Advance PIC Report').item.json.out_ticket_id }} — SELESAI (CLOSED)</b>\n\n• <b>PIC:</b> {{ String($('DB Advance PIC Report').item.json.out_pic_name || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }} (@{{ String($('DB Advance PIC Report').item.json.out_pic_username || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }})\n• <b>Issue:</b> {{ String($('DB Advance PIC Report').item.json.out_issue || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}\n• <b>Root Cause:</b> {{ String($('DB Advance PIC Report').item.json.out_root_cause || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}\n• <b>Resolve:</b> {{ String($('DB Advance PIC Report').item.json.out_resolve || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}\n• <b>Result:</b> {{ String($('DB Advance PIC Report').item.json.out_result || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-edit-group-closed",
+      "name": "Update Group Message (Closed + RCA)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [1400, -200]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('DB Advance PIC Report').item.json.out_customer_chat_id }}",
+        "text": "=✅ Tiket <b>#{{ $('DB Advance PIC Report').item.json.out_ticket_id }}</b> telah selesai ditangani dan sesi Relay Chat resmi ditutup.\n\nBagaimana penilaian Anda terhadap pelayanan <b>tim Network IT Support</b> kami secara keseluruhan? Silakan beri rating bintang di bawah <i>(opsional)</i>:",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  { "text": "⭐ 1", "additionalFields": { "callback_data": "=rate|{{ $('DB Advance PIC Report').item.json.out_ticket_id }}|1" } },
+                  { "text": "⭐ 2", "additionalFields": { "callback_data": "=rate|{{ $('DB Advance PIC Report').item.json.out_ticket_id }}|2" } },
+                  { "text": "⭐ 3", "additionalFields": { "callback_data": "=rate|{{ $('DB Advance PIC Report').item.json.out_ticket_id }}|3" } },
+                  { "text": "⭐ 4", "additionalFields": { "callback_data": "=rate|{{ $('DB Advance PIC Report').item.json.out_ticket_id }}|4" } },
+                  { "text": "⭐ 5", "additionalFields": { "callback_data": "=rate|{{ $('DB Advance PIC Report').item.json.out_ticket_id }}|5" } }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-ask-rating",
+      "name": "Send Auto-Close & Team Rating",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1640, -200]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH upd AS (\n  UPDATE tickets\n  SET feedback = $2\n  WHERE ticket_id = $1 AND customer_chat_id = $3\n  RETURNING ticket_id\n), clr AS (\n  UPDATE user_sessions SET step = 'IDLE', payload = '{}'::jsonb, updated_at = NOW() WHERE chat_id = $3\n), lg AS (\n  INSERT INTO audit_logs (actor_telegram_id, actor_role, action, ticket_id, metadata)\n  SELECT $3, 'CUSTOMER', 'TICKET_FEEDBACK_SUBMITTED', ticket_id, jsonb_build_object('length', length($2)) FROM upd\n)\nSELECT ticket_id FROM upd;",
+        "options": { "queryReplacement": "={{ [$('Check User Session').item.json.out_ticket_id, $('Parse Telegram Event').item.json.text, $('Parse Telegram Event').item.json.chat_id] }}" }
+      },
+      "id": "node-save-feedback",
+      "name": "DB Save Feedback",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [700, 40]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "text": "=🙏 Terima kasih atas masukan Anda untuk layanan tim <b>Network IT Support</b> pada tiket <b>#{{ $json.ticket_id }}</b>!",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-confirm-feedback",
+      "name": "Thank User for Feedback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [940, 40]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "text": "={{ $('Parse Telegram Event').item.json.smart_greeting_reply }}",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-reply-halo",
+      "name": "Reply Halo / Short Chat",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [700, 180]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT t.*, (SELECT value FROM bot_config WHERE key = 'engineer_group_id') AS engineer_group_id, (SELECT COUNT(*) FROM tickets tk WHERE tk.customer_chat_id = $1 AND tk.created_at >= NOW() - INTERVAL '7 days') AS repeat_count_7d FROM fn_create_ticket($1, $2, $3, $4, $5, $6, COALESCE((SELECT value::int FROM bot_config WHERE key = 'sla_claim_minutes'), 10)) t;",
+        "options": { "queryReplacement": "={{ [$('Parse Telegram Event').item.json.chat_id, $('Parse Telegram Event').item.json.from_username, $('Parse Telegram Event').item.json.from_name, $('Parse Telegram Event').item.json.detected_site, $('Parse Telegram Event').item.json.detected_category, $('Parse Telegram Event').item.json.text || '(Lampiran foto)'] }}" }
+      },
+      "id": "node-create-ticket",
+      "name": "DB Create Ticket (Instant)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [700, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.out_ticket_id }}",
+              "rightValue": "EXISTS|",
+              "operator": { "type": "string", "operation": "startsWith" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-if-ticket-limit",
+      "name": "If Active Ticket Exists",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [900, 320]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "text": "=ℹ️ Anda masih memiliki 1 tiket aktif <b>#{{ $json.out_ticket_id.replace('EXISTS|', '') }}</b> yang sedang diproses.\n\nSetiap pelapor dibatasi maksimal <b>1 tiket aktif</b> dalam satu waktu. Mohon tunggu tiket tersebut selesai terlebih dahulu, atau ketik <code>/status</code> untuk melihat perkembangan &amp; melakukan follow up ke PIC.",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-reply-ticket-limit",
+      "name": "Reply Max 1 Active Ticket",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1120, 220]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('DB Create Ticket (Instant)').item.json.engineer_group_id }}",
+        "text": "={{ ($('Parse Telegram Event').item.json.is_mass_outage ? '🚨 <b>TIKET BARU #'+$('DB Create Ticket (Instant)').item.json.out_ticket_id+' · [PRIORITAS AREA]</b>' : '🚨 <b>TIKET BARU #'+$('DB Create Ticket (Instant)').item.json.out_ticket_id+'</b>') }}\n\n• <b>Kategori:</b> {{ $('Parse Telegram Event').item.json.detected_category }}\n• <b>Status:</b> 🔴 OPEN\n• <b>Keluhan:</b> {{ $('Parse Telegram Event').item.json.safe_text || '(Lampiran foto)' }}{{ Number($('DB Create Ticket (Instant)').item.json.repeat_count_7d || 0) >= 3 ? '\n• <b>Peringatan:</b> 🔁 Repeat Incident (' + $('DB Create Ticket (Instant)').item.json.repeat_count_7d + ' tiket dalam 7 hari terakhir)' : '' }}\n\n<i>Klik tombol di bawah untuk mengambil tiket sebagai PIC.</i>",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            { "row": { "buttons": [{ "text": "✅ Ambil Tiket (PIC)", "additionalFields": { "callback_data": "=claim|{{ $('DB Create Ticket (Instant)').item.json.out_ticket_id }}" } }] } }
+          ]
+        },
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-send-group",
+      "name": "Dispatch to PIC Group",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1120, 360]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE tickets SET group_message_id = $1 WHERE ticket_id = $2;",
+        "options": { "queryReplacement": "={{ [$json.result.message_id, $('DB Create Ticket (Instant)').item.json.out_ticket_id] }}" }
+      },
+      "id": "node-save-group-msg",
+      "name": "Save Group Message ID",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1160, 320]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "text": "=✅ Aduan Anda sudah kami terima dengan nomor tiket <b>#{{ $('DB Create Ticket (Instant)').item.json.out_ticket_id }}</b>{{ $('Parse Telegram Event').item.json.is_mass_outage ? ' (ditandai <b>Prioritas Area</b>)' : ' (dalam antrean)' }}.\n\n{{ $('Parse Telegram Event').item.json.first_aid_tip }}\n\nBegitu PIC mengambil tiket Anda, sesi <b>Live Chat</b> akan otomatis aktif di sini. Ketik <code>/status</code> kapan saja untuk cek progres atau follow up.",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-confirm-user",
+      "name": "Confirm Ticket to User",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1380, 320]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM fn_claim_ticket($1, $2);",
+        "options": { "queryReplacement": "={{ [$json.arg1, $json.from_id] }}" }
+      },
+      "id": "node-claim-atomic",
+      "name": "DB Atomic Claim (RBAC + Lock)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [180, 540]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Parse Telegram Event').item.json.callback_id }}",
+        "additionalFields": { "text": "={{ $json.message }}", "show_alert": "={{ $json.result_code !== 'SUCCESS' }}" }
+      },
+      "id": "node-answer-claim",
+      "name": "Answer Claim Popup",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [420, 540]
+    },
+    {
+      "parameters": {
+        "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $('DB Atomic Claim (RBAC + Lock)').item.json.result_code }}", "rightValue": "SUCCESS", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+        "options": {}
+      },
+      "id": "node-if-claimed",
+      "name": "If Claim Success",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [640, 540]
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "messageId": "={{ $('Parse Telegram Event').item.json.message_id }}",
+        "text": "=🟡 <b>TIKET #{{ $('DB Atomic Claim (RBAC + Lock)').item.json.out_ticket_id }} — ASSIGNED (Relay Chat Aktif)</b>\n\n• <b>Pelapor:</b> {{ String($('DB Atomic Claim (RBAC + Lock)').item.json.out_customer_name || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}\n• <b>PIC:</b> {{ String($('DB Atomic Claim (RBAC + Lock)').item.json.out_eng_name || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }} (@{{ String($('DB Atomic Claim (RBAC + Lock)').item.json.out_eng_username || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }})\n• <b>Keluhan:</b> {{ String($('DB Atomic Claim (RBAC + Lock)').item.json.out_description || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}\n\n<i>💬 Komunikasi 2 arah berlangsung melalui DM Bot.</i>",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  { "text": "✔️ Selesaikan Tiket (Isi Laporan)", "additionalFields": { "callback_data": "=resolve|{{ $('DB Atomic Claim (RBAC + Lock)').item.json.out_ticket_id }}" } }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-edit-group-assigned",
+      "name": "Update Group Message (Assigned)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [880, 500]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('DB Atomic Claim (RBAC + Lock)').item.json.out_customer_chat_id }}",
+        "text": "=👨‍🔧 <b>Update Tiket #{{ $('DB Atomic Claim (RBAC + Lock)').item.json.out_ticket_id }}</b>\n\nTiket Anda kini sedang ditangani oleh tim <b>Network IT Support</b> (PIC: <b>{{ String($('DB Atomic Claim (RBAC + Lock)').item.json.out_eng_name || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}</b>).\n\n💬 <b>Sesi Live Chat Aktif!</b>\nAnda dapat langsung membalas pesan, mengirim foto, atau mengirim file/dokumen di chat bot ini — pesan Anda akan otomatis diteruskan ke PIC kami.",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-notify-user-assigned",
+      "name": "Notify Customer (PIC Info)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1120, 500]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.from_id }}",
+        "text": "=💬 <b>Relay Chat Aktif — Tiket #{{ $('DB Atomic Claim (RBAC + Lock)').item.json.out_ticket_id }}</b>\n\n• <b>Pelapor:</b> {{ String($('DB Atomic Claim (RBAC + Lock)').item.json.out_customer_name || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}\n• <b>Keluhan:</b> {{ String($('DB Atomic Claim (RBAC + Lock)').item.json.out_description || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}\n\nSilakan langsung <b>ketik pesan, kirim foto, atau kirim dokumen</b> di chat bot ini — pesan Anda akan diteruskan ke pelapor sebagai <b>Network IT Support</b>.\n\n<i>Ketik <code>/selesai</code> atau klik tombol di bawah jika kendala sudah teratasi untuk mengisi 5 langkah laporan RCA.</i>",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  { "text": "✔️ Selesaikan Tiket (Isi Laporan RCA)", "additionalFields": { "callback_data": "=resolve|{{ $('DB Atomic Claim (RBAC + Lock)').item.json.out_ticket_id }}" } }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  { "text": "⏸️ Pending User (Bebaskan Slot)", "additionalFields": { "callback_data": "=pending|{{ $('DB Atomic Claim (RBAC + Lock)').item.json.out_ticket_id }}" } }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-dm-engineer",
+      "name": "DM Customer Contact to PIC",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [1360, 500]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM fn_start_pic_report($1, $2, $3, $4);",
+        "options": { "queryReplacement": "={{ [$json.arg1, $json.from_id, $json.chat_id, $json.message_id] }}" }
+      },
+      "id": "node-start-pic-report",
+      "name": "DB Start PIC Report",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [180, 760]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Parse Telegram Event').item.json.callback_id }}",
+        "additionalFields": { "text": "={{ $json.message }}", "show_alert": true }
+      },
+      "id": "node-answer-start-report",
+      "name": "Answer Start Report Popup",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [420, 760]
+    },
+    {
+      "parameters": {
+        "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $('DB Start PIC Report').item.json.result_code }}", "rightValue": "SUCCESS", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+        "options": {}
+      },
+      "id": "node-if-start-report-ok",
+      "name": "If Start Report OK",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [640, 760]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.from_id }}",
+        "text": "=📋 <b>Laporan Penyelesaian Tiket #{{ $('DB Start PIC Report').item.json.out_ticket_id }}</b>\n\nSebelum tiket dapat ditutup, PIC wajib melengkapi 5 data sesuai standar laporan insiden <i>(ketik <code>/batal</code> untuk membatalkan)</i>:\n\n📝 <b>[1/5] Issue</b>\nJelaskan ringkasan masalah / kendala yang terjadi:",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-prompt-pic-issue",
+      "name": "DM PIC Step 1 (Issue)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [880, 740]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM fn_rate_ticket($1, $2, $3::smallint);",
+        "options": { "queryReplacement": "={{ [$json.arg1, $json.chat_id, $json.arg2] }}" }
+      },
+      "id": "node-save-rating",
+      "name": "DB Save Team Rating",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [180, 960]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Parse Telegram Event').item.json.callback_id }}",
+        "additionalFields": { "text": "Terima kasih atas rating Anda!", "show_alert": false }
+      },
+      "id": "node-answer-rate",
+      "name": "Answer Rate Popup",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [360, 960]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO user_sessions (chat_id, step, payload, updated_at)\nVALUES ($1, 'WAIT_FEEDBACK', jsonb_build_object('ticket_id', $2), NOW())\nON CONFLICT (chat_id) DO UPDATE\nSET step = 'WAIT_FEEDBACK', payload = jsonb_build_object('ticket_id', $2), updated_at = NOW();",
+        "options": { "queryReplacement": "={{ [$('Parse Telegram Event').item.json.chat_id, $('Parse Telegram Event').item.json.arg1] }}" }
+      },
+      "id": "node-set-feedback-session",
+      "name": "Set Wait Feedback Session",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [420, 960]
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "messageId": "={{ $('Parse Telegram Event').item.json.message_id }}",
+        "text": "=🙏 Terima kasih atas rating <b>{{ '⭐'.repeat(Number($('Parse Telegram Event').item.json.arg2)) }} ({{ $('Parse Telegram Event').item.json.arg2 }}/5)</b> untuk pelayanan <b>tim Network IT Support</b> kami pada tiket <b>#{{ $('Parse Telegram Event').item.json.arg1 }}</b>!\n\nJika ada masukan atau feedback singkat, silakan langsung ketik sekarang <i>(opsional)</i>.",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-edit-rating-done",
+      "name": "Confirm Rating & Ask Feedback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [680, 960]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "=🛡️ <b>Pendaftaran PIC Network IT Support</b>\n\nHalo <b>{{ $json.safe_name }}</b>, silakan pilih <b>area penempatan</b> Anda.\nPengajuan akan dikirim ke <b>Lead</b> untuk persetujuan.",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            { "row": { "buttons": [{ "text": "🏢 Kantor Imogiri (YOG-PQ)", "additionalFields": { "callback_data": "regsite|YOG-PQ" } }] } },
+            { "row": { "buttons": [{ "text": "🏢 Kantor Sleman (YOG-CH)", "additionalFields": { "callback_data": "regsite|YOG-CH" } }] } },
+            { "row": { "buttons": [{ "text": "🏙️ Kantor Pusat Jakarta (JKT-HQ)", "additionalFields": { "callback_data": "regsite|JKT-HQ" } }] } }
+          ]
+        },
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-ask-reg-site",
+      "name": "Ask Register Site",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [180, 1160]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM fn_request_engineer_registration($1, $2, $3, $4);",
+        "options": { "queryReplacement": "={{ [$json.from_id, $json.from_username, $json.from_name, $json.arg1] }}" }
+      },
+      "id": "node-db-reg-req",
+      "name": "DB Request Registration",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [180, 1340]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Parse Telegram Event').item.json.callback_id }}",
+        "additionalFields": { "text": "={{ $json.result_code === 'SUCCESS' ? 'Pengajuan pendaftaran terkirim ke Lead!' : $json.message }}", "show_alert": "={{ $json.result_code !== 'SUCCESS' }}" }
+      },
+      "id": "node-answer-regsite",
+      "name": "Answer RegSite Popup",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [360, 1340]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "text": "={{ $('DB Request Registration').item.json.result_code === 'SUCCESS' ? '📩 <b>Pengajuan Pendaftaran PIC Terkirim (#REQ-' + $('DB Request Registration').item.json.out_request_id + ')</b>\\n\\n• <b>Area:</b> ' + String($('DB Request Registration').item.json.out_site_name || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '\\n• <b>Status:</b> Menunggu persetujuan Lead' : 'ℹ️ ' + String($('DB Request Registration').item.json.message || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-reply-applicant",
+      "name": "Reply Applicant Status",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [420, 1340]
+    },
+    {
+      "parameters": {
+        "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $('DB Request Registration').item.json.result_code }}", "rightValue": "SUCCESS", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+        "options": {}
+      },
+      "id": "node-if-reg-ok",
+      "name": "If Reg Submitted",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 1340]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('DB Request Registration').item.json.out_lead_tg_id }}",
+        "text": "=📩 <b>Approval PIC Baru (#REQ-{{ $('DB Request Registration').item.json.out_request_id }})</b>\n\n• <b>Nama:</b> {{ $('Parse Telegram Event').item.json.safe_name }}\n• <b>Telegram:</b> {{ $('Parse Telegram Event').item.json.safe_username ? '@' + $('Parse Telegram Event').item.json.safe_username : '(Tanpa username)' }}\n• <b>ID:</b> <code>{{ $('Parse Telegram Event').item.json.from_id }}</code>\n• <b>Area:</b> {{ String($('DB Request Registration').item.json.out_site_name || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  { "text": "✅ Setujui sebagai PIC", "additionalFields": { "callback_data": "=regapp|{{ $('DB Request Registration').item.json.out_request_id }}|PIC" } },
+                  { "text": "❌ Tolak", "additionalFields": { "callback_data": "=regrej|{{ $('DB Request Registration').item.json.out_request_id }}|NONE" } }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-notify-lead-req",
+      "name": "Notify Lead Approval",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [900, 1320]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM fn_review_engineer_request($1::int, $2, 'APPROVE', $3);",
+        "options": { "queryReplacement": "={{ [$json.arg1, $json.from_id, $json.arg2 || 'PIC'] }}" }
+      },
+      "id": "node-db-approve",
+      "name": "DB Approve PIC",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [180, 1540]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Parse Telegram Event').item.json.callback_id }}",
+        "additionalFields": { "text": "={{ $json.message }}", "show_alert": "={{ $json.result_code !== 'SUCCESS' }}" }
+      },
+      "id": "node-answer-approve",
+      "name": "Answer Approve Popup",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [420, 1540]
+    },
+    {
+      "parameters": {
+        "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $('DB Approve PIC').item.json.result_code }}", "rightValue": "SUCCESS", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+        "options": {}
+      },
+      "id": "node-if-app-ok",
+      "name": "If Approve Success",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 1540]
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "messageId": "={{ $('Parse Telegram Event').item.json.message_id }}",
+        "text": "=✅ <b>APPROVED (#REQ-{{ $('Parse Telegram Event').item.json.arg1 }})</b>\n• <b>PIC:</b> {{ String($('DB Approve PIC').item.json.out_applicant_name || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }} (@{{ String($('DB Approve PIC').item.json.out_applicant_user || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }})\n• <b>Role:</b> {{ String($('DB Approve PIC').item.json.out_assigned_role || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-edit-lead-approved",
+      "name": "Update Lead Msg (Approved)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [900, 1500]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('DB Approve PIC').item.json.out_applicant_id }}",
+        "text": "=✅ <b>Pendaftaran Disetujui!</b>\nSelamat <b>{{ String($('DB Approve PIC').item.json.out_applicant_name || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}</b>, akun Anda resmi aktif sebagai PIC <b>Network IT Support</b> (<b>{{ String($('DB Approve PIC').item.json.out_assigned_role || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}</b>).",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-notify-app-ok",
+      "name": "Notify Applicant Approved",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1140, 1500]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM fn_review_engineer_request($1::int, $2, 'REJECT', 'PIC');",
+        "options": { "queryReplacement": "={{ [$json.arg1, $json.from_id] }}" }
+      },
+      "id": "node-db-reject",
+      "name": "DB Reject PIC",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [180, 1740]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Parse Telegram Event').item.json.callback_id }}",
+        "additionalFields": { "text": "={{ $json.message }}", "show_alert": "={{ $json.result_code !== 'SUCCESS' }}" }
+      },
+      "id": "node-answer-reject",
+      "name": "Answer Reject Popup",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [420, 1740]
+    },
+    {
+      "parameters": {
+        "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $('DB Reject PIC').item.json.result_code }}", "rightValue": "SUCCESS", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+        "options": {}
+      },
+      "id": "node-if-rej-ok",
+      "name": "If Reject Success",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 1740]
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "messageId": "={{ $('Parse Telegram Event').item.json.message_id }}",
+        "text": "=❌ <b>REJECTED (#REQ-{{ $('Parse Telegram Event').item.json.arg1 }})</b>\nPengajuan PIC <b>{{ String($('DB Reject PIC').item.json.out_applicant_name || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}</b> ditolak.",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-edit-lead-rejected",
+      "name": "Update Lead Msg (Rejected)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [900, 1700]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('DB Reject PIC').item.json.out_applicant_id }}",
+        "text": "=❌ Pengajuan pendaftaran PIC Anda belum disetujui. Silakan hubungi Lead untuk informasi lebih lanjut.",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-notify-app-rej",
+      "name": "Notify Applicant Rejected",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1140, 1700]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM fn_get_user_tickets($1);",
+        "options": { "queryReplacement": "={{ [$json.chat_id] }}" }
+      },
+      "id": "node-db-user-tickets",
+      "name": "DB Get User Tickets",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "alwaysOutputData": true,
+      "position": [180, 1960]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json).filter(r => r && r.ticket_id);\nconst chatId = $('Parse Telegram Event').item.json.chat_id;\nconst esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nif (!rows.length) {\n  return [{ json: { chat_id: chatId, mode: 'NONE', text: 'Belum ada tiket atas nama Anda.\\nLangsung ketik kendala jaringan Anda di chat ini untuk membuat tiket baru.' } }];\n}\n\nconst statusLabel = {\n  OPEN: '🔴 Menunggu PIC (Antrean)',\n  ESCALATED: '⚠️ Prioritas (Dieskalasi ke Tim PIC)',\n  ASSIGNED: '🟡 Sedang Ditangani PIC (Live Chat Aktif)',\n  PENDING_USER: '⏸️ Menunggu Konfirmasi Anda (Balas chat ini untuk lanjut)',\n  RESOLVED: '🔵 Selesai (Menunggu Penutupan)',\n  CLOSED: '✅ Selesai (Closed)'\n};\n\nlet lines = ['📋 <b>Status Tiket Terbaru Anda:</b>\\n'];\nfor (const r of rows) {\n  const st = statusLabel[r.status] || esc(r.status);\n  const picInfo = r.pic_name ? `\\n• <b>PIC:</b> ${esc(r.pic_name)}` : '';\n  const rawDesc = r.description || '-';\n  const shortDesc = esc(rawDesc.length > 90 ? rawDesc.slice(0, 90) + '...' : rawDesc);\n  lines.push(`<b>#${esc(r.ticket_id)}</b> (${esc(r.created_wib)})\\n• <b>Status:</b> ${st}${picInfo}\\n• <b>Keluhan:</b> ${shortDesc}\\n`);\n}\n\nconst activeAssigned = rows.find(r => r.status === 'ASSIGNED');\nconst activeOpen = rows.find(r => r.status === 'OPEN' || r.status === 'ESCALATED');\n\nif (activeAssigned) {\n  lines.push('<i>💬 Sesi Live Chat aktif! Anda bisa langsung mengetik pesan/foto di chat bot ini untuk berbicara dengan PIC, atau klik tombol di bawah untuk mengirim pengingat Follow Up.</i>');\n  return [{\n    json: {\n      chat_id: chatId,\n      mode: 'ASSIGNED',\n      ticket_id: activeAssigned.ticket_id,\n      pic_name: activeAssigned.pic_name || 'PIC',\n      pic_username: activeAssigned.pic_username || '',\n      text: lines.join('\\n')\n    }\n  }];\n}\n\nif (activeOpen) {\n  lines.push('<i>Klik tombol di bawah untuk mengirim pengingat follow up ke Group Tim PIC.</i>');\n  return [{\n    json: {\n      chat_id: chatId,\n      mode: 'OPEN',\n      ticket_id: activeOpen.ticket_id,\n      text: lines.join('\\n')\n    }\n  }];\n}\n\nreturn [{ json: { chat_id: chatId, mode: 'NONE', text: lines.join('\\n') } }];"
+      },
+      "id": "node-format-status",
+      "name": "Format Status View",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 1960]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.mode }}", "rightValue": "ASSIGNED", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Ada Tiket ASSIGNED"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.mode }}", "rightValue": "OPEN", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Ada Tiket OPEN"
+            }
+          ]
+        },
+        "options": { "fallbackOutput": "extra", "renameFallbackOutput": "Tidak Ada Tiket Aktif" }
+      },
+      "id": "node-switch-status",
+      "name": "Switch Status Buttons",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [660, 1960]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  { "text": "=🔔 Follow Up PIC (#{{ $json.ticket_id }})", "additionalFields": { "callback_data": "=followup|{{ $json.ticket_id }}" } }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-send-status-assigned",
+      "name": "Send Status (Assigned + FollowUp)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [940, 1860]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  { "text": "=🔔 Follow Up ke Tim PIC (#{{ $json.ticket_id }})", "additionalFields": { "callback_data": "=followup|{{ $json.ticket_id }}" } }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-send-status-open",
+      "name": "Send Status (Open + FollowUp)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [940, 2000]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-send-status-none",
+      "name": "Send Status (Plain)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [940, 2140]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM fn_followup_ticket($1, $2);",
+        "options": { "queryReplacement": "={{ [$json.arg1, $json.chat_id] }}" }
+      },
+      "id": "node-db-followup",
+      "name": "DB Follow Up Ticket",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [180, 2260]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Parse Telegram Event').item.json.callback_id }}",
+        "additionalFields": { "text": "={{ $json.message }}", "show_alert": true }
+      },
+      "id": "node-answer-followup",
+      "name": "Answer Follow Up Popup",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [420, 2260]
+    },
+    {
+      "parameters": {
+        "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $('DB Follow Up Ticket').item.json.result_code }}", "rightValue": "SUCCESS", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+        "options": {}
+      },
+      "id": "node-if-followup-ok",
+      "name": "If Follow Up OK",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 2260]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('DB Follow Up Ticket').item.json.out_group_chat_id }}",
+        "text": "=🔔 <b>FOLLOW UP PELAPOR — #{{ $('DB Follow Up Ticket').item.json.out_ticket_id }}</b>\n\n• <b>Status:</b> {{ $('DB Follow Up Ticket').item.json.out_status }}\n• <b>Pelapor:</b> {{ String($('DB Follow Up Ticket').item.json.out_customer_name || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}\n• <b>Keluhan:</b> {{ String($('DB Follow Up Ticket').item.json.out_description || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}\n{{ $('DB Follow Up Ticket').item.json.out_pic_username ? '• <b>PIC:</b> @' + String($('DB Follow Up Ticket').item.json.out_pic_username).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + ' — Pelapor menanyakan update tiket ini.' : '• Tiket belum diambil PIC. Mohon PIC yang tersedia segera mengambil tiket.' }}",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-notify-group-followup",
+      "name": "Notify Group Follow Up",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [900, 2240]
+    },
+    {
+      "parameters": {
+        "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ Number($('DB Follow Up Ticket').item.json.out_pic_tg_id || 0) }}", "rightValue": 0, "operator": { "type": "number", "operation": "gt" } }], "combinator": "and" },
+        "options": {}
+      },
+      "id": "node-if-has-pic",
+      "name": "If Has Assigned PIC",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1140, 2240]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('DB Follow Up Ticket').item.json.out_pic_tg_id }}",
+        "text": "=🔔 <b>Pengingat Follow Up — Tiket #{{ $('DB Follow Up Ticket').item.json.out_ticket_id }}</b>\n\nPelapor (<b>{{ String($('DB Follow Up Ticket').item.json.out_customer_name || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}</b>) menanyakan perkembangan tiket ini.\nSilakan langsung balas pesan di chat bot ini (Relay Chat aktif), atau klik tombol di bawah jika sudah selesai:",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  { "text": "✔️ Selesaikan Tiket (Isi Laporan)", "additionalFields": { "callback_data": "=resolve|{{ $('DB Follow Up Ticket').item.json.out_ticket_id }}" } }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-dm-pic-followup",
+      "name": "DM PIC Follow Up Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [1380, 2220]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM fn_start_pic_report_by_cmd($1);",
+        "options": { "queryReplacement": "={{ [$json.from_id] }}" }
+      },
+      "id": "node-cmd-selesai-db",
+      "name": "DB Start Report (/selesai)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [180, 2460]
+    },
+    {
+      "parameters": {
+        "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.result_code }}", "rightValue": "SUCCESS", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+        "options": {}
+      },
+      "id": "node-if-cmd-selesai-ok",
+      "name": "If Cmd Selesai OK",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [420, 2460]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "text": "=📋 <b>Laporan Penyelesaian Tiket #{{ $('DB Start Report (/selesai)').item.json.out_ticket_id }}</b>\n\nSebelum tiket ditutup, PIC wajib melengkapi 5 data sesuai standar laporan insiden <i>(ketik <code>/batal</code> untuk kembali ke Relay Chat)</i>:\n\n📝 <b>[1/5] Issue</b>\nJelaskan ringkasan masalah / kendala yang terjadi:",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-dm-selesai-step1",
+      "name": "DM PIC Step 1 (/selesai)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [680, 2400]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "text": "=ℹ️ {{ String($('DB Start Report (/selesai)').item.json.message || 'Tidak ada tiket aktif.').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-dm-selesai-err",
+      "name": "Reply Cmd Selesai Error",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [680, 2540]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $('Parse Telegram Event').item.json.queue_intent }}", "rightValue": "SELF_RESOLVE", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Kendala Sudah Normal"
+            },
+            {
+              "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $('Parse Telegram Event').item.json.queue_intent }}", "rightValue": "ASK_ETA", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+              "renameOutput": true, "outputKey": "Tanya Progres / Antrean"
+            }
+          ]
+        },
+        "options": { "fallbackOutput": "extra", "renameFallbackOutput": "Catatan Tambahan" }
+      },
+      "id": "node-switch-waiting",
+      "name": "Switch Waiting Intent",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [680, 260]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "text": "=ℹ️ Apakah kendala Anda pada tiket <b>#{{ $('Check User Session').item.json.out_ticket_id }}</b> sudah teratasi?\n\nJika sudah normal dan tidak memerlukan penanganan PIC, silakan klik tombol di bawah untuk membatalkan tiket dari antrean:",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  { "text": "=✅ Batalkan Tiket (#{{ $('Check User Session').item.json.out_ticket_id }})", "additionalFields": { "callback_data": "=cancelopen|{{ $('Check User Session').item.json.out_ticket_id }}" } }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-waiting-self-cancel",
+      "name": "Reply Waiting Self-Cancel",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [940, 200]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "text": "=⏳ Tiket Anda <b>#{{ $('Check User Session').item.json.out_ticket_id }}</b> masih berada dalam antrean menunggu PIC.\n\nBegitu PIC mengambil tiket, sesi <b>Live Chat</b> akan otomatis aktif di sini. Anda dapat mengirim pengingat ke Group Tim PIC melalui tombol di bawah:",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  { "text": "=🔔 Follow Up ke Tim PIC (#{{ $('Check User Session').item.json.out_ticket_id }})", "additionalFields": { "callback_data": "=followup|{{ $('Check User Session').item.json.out_ticket_id }}" } }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-reply-waiting-queue",
+      "name": "Reply Waiting Queue",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [940, 280]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "text": "=📝 Informasi tambahan Anda telah dicatat pada tiket <b>#{{ $('Check User Session').item.json.out_ticket_id }}</b> agar langsung terbaca oleh PIC saat mengambil tiket.\n\nKetik <code>/status</code> kapan saja untuk cek progres atau mengirim pengingat follow up.",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-waiting-note-saved",
+      "name": "Reply Waiting Note Saved",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [940, 360]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "=ℹ️ Maaf, saat ini layanan chat &amp; laporan hanya mendukung pesan <b>Teks</b>, <b>Foto</b>, dan <b>Dokumen/File</b>.\n<i>(Voice note, video, stiker, atau lokasi belum diteruskan.)</i>",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-reply-unsupported",
+      "name": "Reply Unsupported Media",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [180, 2640]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM fn_cancel_open_ticket($1, $2);",
+        "options": { "queryReplacement": "={{ [$json.arg1, $json.chat_id] }}" }
+      },
+      "id": "node-db-cancel-open",
+      "name": "DB Cancel Open Ticket",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [180, 2800]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Parse Telegram Event').item.json.callback_id }}",
+        "additionalFields": { "text": "={{ $json.message }}", "show_alert": "={{ $json.result_code !== 'SUCCESS' }}" }
+      },
+      "id": "node-answer-cancel-open",
+      "name": "Answer Cancel Open Popup",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [420, 2800]
+    },
+    {
+      "parameters": {
+        "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $('DB Cancel Open Ticket').item.json.result_code }}", "rightValue": "SUCCESS", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+        "options": {}
+      },
+      "id": "node-if-cancel-open-ok",
+      "name": "If Cancel Open OK",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 2800]
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Telegram Event').item.json.chat_id }}",
+        "messageId": "={{ $('Parse Telegram Event').item.json.message_id }}",
+        "text": "=✅ Tiket <b>#{{ $('DB Cancel Open Ticket').item.json.out_ticket_id }}</b> telah dibatalkan dan ditutup.\n\nSenang mendengar kendala Anda sudah teratasi. Silakan hubungi bot ini kembali jika membutuhkan bantuan jaringan.",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-edit-user-cancelled",
+      "name": "Edit User Msg (Cancelled)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [900, 2780]
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('DB Cancel Open Ticket').item.json.out_group_chat_id }}",
+        "messageId": "={{ $('DB Cancel Open Ticket').item.json.out_group_message_id }}",
+        "text": "=⚪ <b>TIKET #{{ $('DB Cancel Open Ticket').item.json.out_ticket_id }} — DIBATALKAN PELAPOR (CLOSED)</b>\n\n• <b>Pelapor:</b> {{ String($('DB Cancel Open Ticket').item.json.out_customer_name || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}\n• <b>Keluhan:</b> {{ String($('DB Cancel Open Ticket').item.json.out_description || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}\n• <b>Status:</b> Kendala teratasi mandiri oleh pelapor saat masih antre.",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-edit-group-cancelled",
+      "name": "Edit Group Msg (Cancelled)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [1140, 2780]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Parse Telegram Event').item.json.callback_id }}",
+        "additionalFields": { "text": "Memproses status pending...", "show_alert": false }
+      },
+      "id": "node-answer-pending-cb",
+      "name": "Answer Pending Popup",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [180, 2960]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM fn_set_ticket_pending($1, $2);",
+        "options": { "queryReplacement": "={{ [$('Parse Telegram Event').item.json.from_id, $('Parse Telegram Event').item.json.arg1 || ''] }}" }
+      },
+      "id": "node-db-set-pending",
+      "name": "DB Set Pending User",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [420, 2960]
+    },
+    {
+      "parameters": {
+        "conditions": { "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" }, "conditions": [{ "leftValue": "={{ $json.result_code }}", "rightValue": "SUCCESS", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" },
+        "options": {}
+      },
+      "id": "node-if-pending-ok",
+      "name": "If Pending OK",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 2960]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.from_id }}",
+        "text": "=⏸️ Tiket <b>#{{ $('DB Set Pending User').item.json.out_ticket_id }}</b> ditandai <b>PENDING USER</b>.\n\nSlot penanganan Anda kini bebas untuk mengambil tiket lain. Jika pelapor membalas kembali nanti, tiket otomatis dilanjutkan.",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-notify-pic-pending",
+      "name": "Notify PIC Pending OK",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [900, 2920]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('DB Set Pending User').item.json.out_customer_chat_id }}",
+        "text": "=⏸️ <b>Update Tiket #{{ $('DB Set Pending User').item.json.out_ticket_id }} — Menunggu Konfirmasi Anda</b>\n\nPIC kami belum menerima tanggapan lanjutan. Sesi chat dijeda sementara agar antrean lain tetap berjalan.\n\nSilakan <b>langsung balas pesan ini kapan saja</b> untuk melanjutkan penanganan, atau kabari bila kendala sudah normal.",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-notify-cust-pending",
+      "name": "Notify Customer Pending",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [1140, 2920]
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('DB Set Pending User').item.json.out_group_chat_id }}",
+        "messageId": "={{ $('DB Set Pending User').item.json.out_group_message_id }}",
+        "text": "=⏸️ <b>TIKET #{{ $('DB Set Pending User').item.json.out_ticket_id }} — PENDING USER</b>\n\n• <b>Pelapor:</b> {{ String($('DB Set Pending User').item.json.out_customer_name || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}\n• <b>PIC Terakhir:</b> {{ String($('DB Set Pending User').item.json.out_pic_name || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}\n• <b>Keluhan:</b> {{ String($('DB Set Pending User').item.json.out_description || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}\n\n<i>Menunggu balasan pelapor (slot PIC dibebaskan). Otomatis aktif kembali saat pelapor membalas.</i>",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-edit-group-pending",
+      "name": "Update Group Msg (Pending)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [1380, 2920]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Event').item.json.from_id }}",
+        "text": "=ℹ️ {{ String($('DB Set Pending User').item.json.message || 'Tidak ada tiket aktif.').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-reply-pending-err",
+      "name": "Reply Pending Error",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [900, 3040]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM fn_search_kb($1, $2);",
+        "options": { "queryReplacement": "={{ [$json.from_id, $json.search_query || ''] }}" }
+      },
+      "id": "node-db-search-kb",
+      "name": "DB Search KB",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "alwaysOutputData": true,
+      "position": [180, 3180]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json).filter(r => r && r.result_code);\nconst ev = $('Parse Telegram Event').item.json;\nconst esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst q = (ev.search_query || '').trim();\n\nif (rows.length && rows[0].result_code === 'UNAUTHORIZED') {\n  return [{ json: { chat_id: ev.chat_id, text: 'ℹ️ Perintah <code>/cari</code> (Knowledge Base RCA) khusus untuk PIC &amp; Lead aktif.' } }];\n}\n\nif (!q) {\n  return [{ json: { chat_id: ev.chat_id, text: '📚 <b>Knowledge Base RCA</b>\\nGunakan format: <code>/cari kata kunci</code>\\n<i>Contoh: <code>/cari wifi</code>, <code>/cari vpn</code>, atau <code>/cari switch</code>.</i>' } }];\n}\n\nconst found = rows.filter(r => r.result_code === 'FOUND' && r.ticket_id);\nif (!found.length) {\n  return [{ json: { chat_id: ev.chat_id, text: `📚 Tidak ditemukan arsip solusi RCA untuk kata kunci <b>${esc(q)}</b>.` } }];\n}\n\nconst lines = [`📚 <b>Knowledge Base RCA — \"${esc(q)}\"</b> (${found.length} hasil terbaru)\\n`];\nfor (const r of found) {\n  const iss = esc(String(r.issue || '-').slice(0, 110));\n  const rc = esc(String(r.root_cause || '-').slice(0, 120));\n  const res = esc(String(r.resolve || '-').slice(0, 160));\n  lines.push(`<b>#${esc(r.ticket_id)}</b> [${esc(r.category)}] · <i>${esc(r.closed_wib)}</i>\\n• <b>Issue:</b> ${iss}\\n• <b>Root Cause:</b> ${rc}\\n• <b>Resolve:</b> ${res}\\n`);\n}\nreturn [{ json: { chat_id: ev.chat_id, text: lines.join('\\n') } }];"
+      },
+      "id": "node-format-kb",
+      "name": "Format KB Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 3180]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": { "parse_mode": "HTML", "appendAttribution": false }
+      },
+      "id": "node-reply-kb",
+      "name": "Reply KB Results",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [660, 3180]
+    }
+  ],
+  "connections": {
+    "Internal Poller Webhook": { "main": [[{ "node": "Parse Telegram Event", "type": "main", "index": 0 }]] },
+    "Parse Telegram Event": { "main": [[{ "node": "Route Event", "type": "main", "index": 0 }]] },
+    "Route Event": {
+      "main": [
+        [{ "node": "Reset Session on Start", "type": "main", "index": 0 }],
+        [{ "node": "Cancel Active Session", "type": "main", "index": 0 }],
+        [{ "node": "Check User Session", "type": "main", "index": 0 }],
+        [{ "node": "DB Atomic Claim (RBAC + Lock)", "type": "main", "index": 0 }],
+        [{ "node": "DB Start PIC Report", "type": "main", "index": 0 }],
+        [{ "node": "DB Save Team Rating", "type": "main", "index": 0 }],
+        [{ "node": "Ask Register Site", "type": "main", "index": 0 }],
+        [{ "node": "DB Request Registration", "type": "main", "index": 0 }],
+        [{ "node": "DB Approve PIC", "type": "main", "index": 0 }],
+        [{ "node": "DB Reject PIC", "type": "main", "index": 0 }],
+        [{ "node": "DB Get User Tickets", "type": "main", "index": 0 }],
+        [{ "node": "DB Follow Up Ticket", "type": "main", "index": 0 }],
+        [{ "node": "DB Start Report (/selesai)", "type": "main", "index": 0 }],
+        [{ "node": "Reply Unsupported Media", "type": "main", "index": 0 }],
+        [{ "node": "DB Cancel Open Ticket", "type": "main", "index": 0 }],
+        [{ "node": "DB Set Pending User", "type": "main", "index": 0 }],
+        [{ "node": "Answer Pending Popup", "type": "main", "index": 0 }],
+        [{ "node": "DB Search KB", "type": "main", "index": 0 }]
+      ]
+    },
+    "Reset Session on Start": { "main": [[{ "node": "Send Friendly Greeting", "type": "main", "index": 0 }]] },
+    "Cancel Active Session": { "main": [[{ "node": "Confirm Cancelled", "type": "main", "index": 0 }]] },
+    "Check User Session": { "main": [[{ "node": "Classify Incoming Chat", "type": "main", "index": 0 }]] },
+    "Classify Incoming Chat": {
+      "main": [
+        [{ "node": "DB Advance PIC Report", "type": "main", "index": 0 }],
+        [{ "node": "DB Save Feedback", "type": "main", "index": 0 }],
+        [{ "node": "Format Relay Payload", "type": "main", "index": 0 }],
+        [{ "node": "Switch Waiting Intent", "type": "main", "index": 0 }],
+        [{ "node": "Reply Halo / Short Chat", "type": "main", "index": 0 }],
+        [{ "node": "DB Create Ticket (Instant)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Switch Waiting Intent": {
+      "main": [
+        [{ "node": "Reply Waiting Self-Cancel", "type": "main", "index": 0 }],
+        [{ "node": "Reply Waiting Queue", "type": "main", "index": 0 }],
+        [{ "node": "Reply Waiting Note Saved", "type": "main", "index": 0 }]
+      ]
+    },
+    "Format Relay Payload": { "main": [[{ "node": "Switch Relay Media", "type": "main", "index": 0 }]] },
+    "Switch Relay Media": {
+      "main": [
+        [{ "node": "Relay Photo Message", "type": "main", "index": 0 }],
+        [{ "node": "Relay Document Message", "type": "main", "index": 0 }],
+        [{ "node": "Relay Text Message", "type": "main", "index": 0 }]
+      ]
+    },
+    "DB Advance PIC Report": { "main": [[{ "node": "Reply PIC Report Step", "type": "main", "index": 0 }]] },
+    "Reply PIC Report Step": { "main": [[{ "node": "If Report Completed", "type": "main", "index": 0 }]] },
+    "If Report Completed": { "main": [[{ "node": "Update Group Message (Closed + RCA)", "type": "main", "index": 0 }]] },
+    "Update Group Message (Closed + RCA)": { "main": [[{ "node": "Send Auto-Close & Team Rating", "type": "main", "index": 0 }]] },
+    "DB Save Feedback": { "main": [[{ "node": "Thank User for Feedback", "type": "main", "index": 0 }]] },
+    "DB Create Ticket (Instant)": { "main": [[{ "node": "If Active Ticket Exists", "type": "main", "index": 0 }]] },
+    "If Active Ticket Exists": {
+      "main": [
+        [{ "node": "Reply Max 1 Active Ticket", "type": "main", "index": 0 }],
+        [{ "node": "Dispatch to PIC Group", "type": "main", "index": 0 }]
+      ]
+    },
+    "Dispatch to PIC Group": { "main": [[{ "node": "Save Group Message ID", "type": "main", "index": 0 }]] },
+    "Save Group Message ID": { "main": [[{ "node": "Confirm Ticket to User", "type": "main", "index": 0 }]] },
+    "DB Atomic Claim (RBAC + Lock)": { "main": [[{ "node": "Answer Claim Popup", "type": "main", "index": 0 }]] },
+    "Answer Claim Popup": { "main": [[{ "node": "If Claim Success", "type": "main", "index": 0 }]] },
+    "If Claim Success": { "main": [[{ "node": "Update Group Message (Assigned)", "type": "main", "index": 0 }]] },
+    "Update Group Message (Assigned)": { "main": [[{ "node": "Notify Customer (PIC Info)", "type": "main", "index": 0 }]] },
+    "Notify Customer (PIC Info)": { "main": [[{ "node": "DM Customer Contact to PIC", "type": "main", "index": 0 }]] },
+    "DB Start PIC Report": { "main": [[{ "node": "Answer Start Report Popup", "type": "main", "index": 0 }]] },
+    "Answer Start Report Popup": { "main": [[{ "node": "If Start Report OK", "type": "main", "index": 0 }]] },
+    "If Start Report OK": { "main": [[{ "node": "DM PIC Step 1 (Issue)", "type": "main", "index": 0 }]] },
+    "DB Save Team Rating": { "main": [[{ "node": "Answer Rate Popup", "type": "main", "index": 0 }]] },
+    "Answer Rate Popup": { "main": [[{ "node": "Set Wait Feedback Session", "type": "main", "index": 0 }]] },
+    "Set Wait Feedback Session": { "main": [[{ "node": "Confirm Rating & Ask Feedback", "type": "main", "index": 0 }]] },
+    "DB Request Registration": { "main": [[{ "node": "Answer RegSite Popup", "type": "main", "index": 0 }]] },
+    "Answer RegSite Popup": { "main": [[{ "node": "Reply Applicant Status", "type": "main", "index": 0 }]] },
+    "Reply Applicant Status": { "main": [[{ "node": "If Reg Submitted", "type": "main", "index": 0 }]] },
+    "If Reg Submitted": { "main": [[{ "node": "Notify Lead Approval", "type": "main", "index": 0 }]] },
+    "DB Approve PIC": { "main": [[{ "node": "Answer Approve Popup", "type": "main", "index": 0 }]] },
+    "Answer Approve Popup": { "main": [[{ "node": "If Approve Success", "type": "main", "index": 0 }]] },
+    "If Approve Success": { "main": [[{ "node": "Update Lead Msg (Approved)", "type": "main", "index": 0 }]] },
+    "Update Lead Msg (Approved)": { "main": [[{ "node": "Notify Applicant Approved", "type": "main", "index": 0 }]] },
+    "DB Reject PIC": { "main": [[{ "node": "Answer Reject Popup", "type": "main", "index": 0 }]] },
+    "Answer Reject Popup": { "main": [[{ "node": "If Reject Success", "type": "main", "index": 0 }]] },
+    "If Reject Success": { "main": [[{ "node": "Update Lead Msg (Rejected)", "type": "main", "index": 0 }]] },
+    "Update Lead Msg (Rejected)": { "main": [[{ "node": "Notify Applicant Rejected", "type": "main", "index": 0 }]] },
+    "DB Get User Tickets": { "main": [[{ "node": "Format Status View", "type": "main", "index": 0 }]] },
+    "Format Status View": { "main": [[{ "node": "Switch Status Buttons", "type": "main", "index": 0 }]] },
+    "Switch Status Buttons": {
+      "main": [
+        [{ "node": "Send Status (Assigned + FollowUp)", "type": "main", "index": 0 }],
+        [{ "node": "Send Status (Open + FollowUp)", "type": "main", "index": 0 }],
+        [{ "node": "Send Status (Plain)", "type": "main", "index": 0 }]
+      ]
+    },
+    "DB Follow Up Ticket": { "main": [[{ "node": "Answer Follow Up Popup", "type": "main", "index": 0 }]] },
+    "Answer Follow Up Popup": { "main": [[{ "node": "If Follow Up OK", "type": "main", "index": 0 }]] },
+    "If Follow Up OK": { "main": [[{ "node": "Notify Group Follow Up", "type": "main", "index": 0 }]] },
+    "Notify Group Follow Up": { "main": [[{ "node": "If Has Assigned PIC", "type": "main", "index": 0 }]] },
+    "If Has Assigned PIC": { "main": [[{ "node": "DM PIC Follow Up Alert", "type": "main", "index": 0 }]] },
+    "DB Start Report (/selesai)": { "main": [[{ "node": "If Cmd Selesai OK", "type": "main", "index": 0 }]] },
+    "If Cmd Selesai OK": {
+      "main": [
+        [{ "node": "DM PIC Step 1 (/selesai)", "type": "main", "index": 0 }],
+        [{ "node": "Reply Cmd Selesai Error", "type": "main", "index": 0 }]
+      ]
+    },
+    "DB Cancel Open Ticket": { "main": [[{ "node": "Answer Cancel Open Popup", "type": "main", "index": 0 }]] },
+    "Answer Cancel Open Popup": { "main": [[{ "node": "If Cancel Open OK", "type": "main", "index": 0 }]] },
+    "If Cancel Open OK": { "main": [[{ "node": "Edit User Msg (Cancelled)", "type": "main", "index": 0 }]] },
+    "Edit User Msg (Cancelled)": { "main": [[{ "node": "Edit Group Msg (Cancelled)", "type": "main", "index": 0 }]] },
+    "Answer Pending Popup": { "main": [[{ "node": "DB Set Pending User", "type": "main", "index": 0 }]] },
+    "DB Set Pending User": { "main": [[{ "node": "If Pending OK", "type": "main", "index": 0 }]] },
+    "If Pending OK": {
+      "main": [
+        [{ "node": "Notify PIC Pending OK", "type": "main", "index": 0 }],
+        [{ "node": "Reply Pending Error", "type": "main", "index": 0 }]
+      ]
+    },
+    "Notify PIC Pending OK": { "main": [[{ "node": "Notify Customer Pending", "type": "main", "index": 0 }]] },
+    "Notify Customer Pending": { "main": [[{ "node": "Update Group Msg (Pending)", "type": "main", "index": 0 }]] },
+    "DB Search KB": { "main": [[{ "node": "Format KB Results", "type": "main", "index": 0 }]] },
+    "Format KB Results": { "main": [[{ "node": "Reply KB Results", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

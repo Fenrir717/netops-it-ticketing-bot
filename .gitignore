@@ -1,0 +1,11 @@
+# Secrets & Environment (ISO 27001 A.5.17 - Never commit credentials)
+.env
+*.pem
+*.key
+*.crt
+
+# Local runtime volumes & backups
+backups/
+pgdata/
+n8n_data/
+*.log
